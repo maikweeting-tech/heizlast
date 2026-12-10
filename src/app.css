@@ -264,3 +264,31 @@ label.feld.rl-auswahl { display: none; }
   .rl-liste { display: none; }
   label.feld.rl-auswahl { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
 }
+
+/* Energieausweis: Farbskala */
+.energieskala { position: relative; height: 34px; margin: 34px 0 26px; }
+.es-seg { position: absolute; top: 0; height: 34px; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .8rem; color: #1f2933; }
+.es-seg:first-child { border-radius: 6px 0 0 6px; }
+.es-seg:last-of-type { border-radius: 0 6px 6px 0; }
+.es-marke { position: absolute; top: -30px; bottom: -4px; width: 0; border-left: 3px solid var(--text); }
+.es-marke span { position: absolute; top: 0; left: 50%; transform: translateX(-50%); white-space: nowrap; font-weight: 700; font-size: .82rem; background: var(--flaeche); padding: 0 4px; border-radius: 4px; }
+.es-marke.vgl { border-left: 2px dashed var(--text2, #5b6470); top: -12px; }
+.es-marke.vgl span { top: 46px; font-weight: 400; }
+.es-achse { position: absolute; top: 38px; left: 0; right: 0; display: flex; justify-content: space-between; font-size: .72rem; color: var(--text2, #5b6470); }
+#tab-energie input[type="date"] { width: 9.5em; }
+#tab-energie td.zeitraum { white-space: nowrap; }
+
+/* Status-Punkte an den Tabs */
+.tab-st { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-left: 6px; vertical-align: middle; }
+.tab-st.ok { background: var(--gruen); }
+.tab-st.no { background: var(--rot); }
+
+/* Ergebnis: Wohin geht die Wärme? */
+.verluste { display: grid; gap: 6px; margin-top: 6px; }
+.vl-zeile { display: grid; grid-template-columns: minmax(120px, 34%) 1fr 128px; gap: 10px; align-items: center; font-size: .88rem; }
+.vl-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vl-balken { height: 14px; background: var(--navy-hell); border-radius: 7px; overflow: hidden; }
+.vl-balken i { display: block; height: 100%; border-radius: 7px; background: var(--navy); }
+.vl-balken i.lueft { background: #4a8fb8; }
+.vl-wert { text-align: right; font-variant-numeric: tabular-nums; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .vl-balken i { background: #9fb3c8; } }

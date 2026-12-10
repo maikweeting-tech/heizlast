@@ -237,6 +237,41 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   pruefe('raumLoeschen einziger → leer', C.raumLoeschen(P, ids[0]), '');
 }
 
+// ── Energieausweis: Verbrauchskennwert (Klimabereinigung) und vereinfachter Bedarf ──
+{
+  const nw = (w, q = 'Quelle') => ({ wert: w, quelle: q, geprueft: true });
+  const P = C.leeresProjekt();
+  const tr = { id: 'tr1', name: 'Erdgas', fp: nw('1,1') };
+  P.normwerte.traeger = [tr];
+  const E = P.energie;
+  pruefe('Energie: leeres Projekt hat Energie-Block', [E.art, E.perioden.length, P.normwerte.traeger.length].join(), ',3,1');
+  let K = C.energieKennwerte(P, null);
+  pruefe('Energie: ohne Eingaben unvollständig', [K.verbrauch.vollstaendig, K.verbrauch.fehlt.length > 0].join(), 'false,true');
+  E.art = 'nichtwohn'; E.flaeche = '1000'; E.flaecheQuelle = 'NGF aus Plan'; E.traegerId = 'tr1';
+  // Jahr 1: 120 000 kWh, davon WW 20 000, KF 1,10 → 100 000·1,1 + 20 000 = 130 000
+  // Jahr 2: 110 000, WW 20 000, KF 1,00 → 110 000; Jahr 3: 100 000, WW 20 000, KF 1,25 → 120 000
+  const daten = [['120000', '20000', '1,10'], ['110000', '20000', '1,00'], ['100000', '20000', '1,25']];
+  E.perioden.forEach((p, i) => { p.von = '2023-01-01'; p.bis = '2023-12-31'; p.kwh = daten[i][0]; p.ww = daten[i][1]; p.kf = daten[i][2]; p.kfQuelle = 'DWD'; });
+  K = C.energieKennwerte(P, null);
+  // Σ = 360 000 kWh / (3 · 1000 m²) = 120 kWh/(m²·a); Primär · 1,1 = 132
+  pruefe('Verbrauch: vollständig', K.verbrauch.vollstaendig, true);
+  pruefe('Verbrauch: Endenergiekennwert 120 kWh/(m²·a)', K.verbrauch.eEnd, 120, 1e-9);
+  pruefe('Verbrauch: Primärenergie = e_End · f_p', K.verbrauch.ePrim, 132, 1e-9);
+  pruefe('Verbrauch: Jahr 1 bereinigt 130 000 kWh', K.verbrauch.perioden[0].bereinigt, 130000, 1e-9);
+  E.perioden[1].ww = '120000';
+  pruefe('Verbrauch: WW-Anteil größer als Verbrauch → Fehler', C.energieKennwerte(P, null).verbrauch.fehlt.some(f => /Warmwasser/.test(f.text)), true);
+  E.perioden[1].ww = '20000';
+  // Bedarf: H = Φ_HL,Geb / (20 − θ_e) = 28 000 W / 28 K = 1000 W/K; Q_h = 1000 · 3500 Kd · 24 h / 1000 = 84 000 kWh
+  // e_g 1,2, WW 10 kWh/(m²·a) → Endenergie = 84 000·1,2/1000 + 10 = 110,8 kWh/(m²·a)
+  E.bedarf.gt = nw('3500'); E.bedarf.eg = nw('1,2'); E.bedarf.qww = nw('10');
+  const Gfake = { geb: { phiHL: 28000 }, te: -8 };
+  K = C.energieKennwerte(P, Gfake);
+  pruefe('Bedarf: Q_h = H · G_t · 24 / 1000', K.bedarf.Qh, 84000, 1e-6);
+  pruefe('Bedarf: Endenergie 110,8 kWh/(m²·a)', K.bedarf.eEnd, 110.8, 1e-9);
+  pruefe('Bedarf ohne Heizlast → unvollständig', C.energieKennwerte(P, null).bedarf.vollstaendig, false);
+  pruefe('Klasse Wohngebäude: 120 → D, 29 → A+, 260 → H', [C.energieKlasse(120), C.energieKlasse(29), C.energieKlasse(260)].join(), 'D,A+,H');
+}
+
 // ── Gebaute Datei: Syntax aller Skripte, auch der eingebetteten Wärmeschutz-App ──
 {
   const fs = require('fs'), vm = require('vm'), path = require('path');

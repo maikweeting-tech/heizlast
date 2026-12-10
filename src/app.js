@@ -7,7 +7,7 @@ const BAUTEILARTEN = ['Außenwand', 'Fenster', 'Außentür', 'Dach', 'Oberste Ge
 const AUSRICHTUNG = ['', 'N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW', 'horizontal'];
 let S, tab = 'projekt', G = null, RE = null;
 const offen = new Set();
-let vzAuf = false;   // Raumauswahl im Tab „8 Ausdruck“ nach dem Anklicken offen lassen
+let vzAuf = false;   // Raumauswahl im Tab „9 Ausdruck“ nach dem Anklicken offen lassen
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('zeigen');
@@ -36,6 +36,12 @@ function ergaenze(z) {
     if (entwurfUebernehmen(z).angehaengt) setTimeout(() => toast('Ein nicht übernommener Raum aus der Datei wurde an die Raumliste angehängt.'), 0);
   }
   if (!z.raeume.some(r => r.id === z.raumAuswahl)) z.raumAuswahl = z.raeume.length ? z.raeume[0].id : '';
+  // Energieausweis (ab Dezember 2026)
+  const LE = leereEnergie();
+  z.energie = Object.assign(LE, z.energie || {});
+  z.energie.bedarf = Object.assign(leereEnergie().bedarf, z.energie.bedarf || {});
+  if (!Array.isArray(z.energie.perioden) || !z.energie.perioden.length) z.energie.perioden = leereEnergie().perioden;
+  if (!Array.isArray(z.normwerte.traeger)) z.normwerte.traeger = L.normwerte.traeger;
   return z;
 }
 let _sp;
@@ -92,8 +98,9 @@ function rechne() {
 }
 function render() {
   rechne();
+  zeigeTabStatus();
   if (tab === 'waerme') { rWaerme(); $('z-bauteile').textContent = S.bauteile.length; $('z-raeume').textContent = S.raeume.length; return; }
-  const f = { projekt: rProjekt, glaser: rGlaser, bauteile: rBauteile, normwerte: rNormwerte, raum: rRaum, tabelle: rTabelle, vorzeige: rVorzeige }[tab];
+  const f = { projekt: rProjekt, glaser: rGlaser, energie: rEnergie, bauteile: rBauteile, normwerte: rNormwerte, raum: rRaum, tabelle: rTabelle, vorzeige: rVorzeige }[tab];
   $('tab-' + tab).innerHTML = f();
   $('z-bauteile').textContent = S.bauteile.length; $('z-raeume').textContent = S.raeume.length;
   markiere();
@@ -327,6 +334,95 @@ function rGlaser() {
     Zulässig, wenn M<sub>c</sub> ≤ M<sub>ev</sub> und M<sub>c</sub> ≤ 1,0 kg/m² (0,5 kg/m² an nicht kapillar wasseraufnahmefähigen Schichten).</p>
     ${ws.length ? '' : '<p class="hinweis">Noch keine Bauteile. Im Tab „2 Wärmeschutz“ berechnen und an die Heizlast-App übergeben.</p>'}</div>${karten}`;
 }
+// ── 8 Energieausweis: Verbrauchskennwert und vereinfachter Bedarf ──────────
+// Heizlast-Ergebnis und Norm-Außentemperatur für den vereinfachten Bedarf
+function energieG() {
+  const st = S.normwerte.standorte.find(s => s.id === S.projekt.standortId);
+  return { geb: G.geb, te: st ? num(st.te.wert) : NaN };
+}
+const energieK = () => energieKennwerte(S, energieG());
+// Farbskala: Wohngebäude mit Effizienzklassen, Nichtwohngebäude mit Vergleichswert
+function energieSkala(wert, art, vergleich) {
+  if (!ok(wert)) return '';
+  const max = art === 'wohn' ? 275 : Math.max(ok(vergleich) ? vergleich * 2 : 0, wert * 1.3, 100);
+  const pos = x => Math.min(100, Math.max(0, x / max * 100));
+  const farben = ['#1a9641', '#52b151', '#a6d96a', '#d9ef8b', '#ffffbf', '#fee08b', '#fdae61', '#f46d43', '#d73027'];
+  let band;
+  if (art === 'wohn') {
+    let von = 0;
+    band = ENERGIEKLASSEN.map(([k, g], i) => { const bis = Math.min(g, max); const h = `<div class="es-seg" style="left:${pos(von)}%;width:${pos(bis) - pos(von)}%;background:${farben[i]}"><span>${k}</span></div>`; von = bis; return h; }).join('');
+  } else band = `<div class="es-seg" style="left:0;width:100%;background:linear-gradient(90deg,${farben.join(',')})"></div>`;
+  const marke = (x, t, cls) => `<div class="es-marke ${cls}" style="left:${pos(x)}%"><span>${t}</span></div>`;
+  return `<div class="energieskala">${band}${marke(wert, W(wert, 0), 'wert')}${art !== 'wohn' && ok(vergleich) ? marke(vergleich, 'Vergleich ' + W(vergleich, 0), 'vgl') : ''}
+    <div class="es-achse"><span>0</span><span>${W(max, 0)} kWh/(m²·a)</span></div></div>`;
+}
+function rEnergie() {
+  const E = S.energie, N = S.normwerte, K = energieK(), V = K.verbrauch;
+  const trOpts = [['', '— Energieträger wählen —']].concat(N.traeger.map(t => [t.id, `${t.name || '(ohne Namen)'} – f_p ${nwText(t.fp, 2, '')}`]));
+  const kopf = `<tr><th></th><th>Größe</th><th>Zeichen</th><th>Wert</th><th>Einheit</th><th>Quelle ${info('quelle')}</th><th>geprüft</th><th>Status</th></tr>`;
+  const weg = id => `<button class="btn-icon no-print" data-a="nw-weg" data-art="traeger" data-id="${id}" title="Zeile löschen">×</button>`;
+  const tr = N.traeger.map(t => {
+    const b = `normwerte.traeger.#${t.id}`;
+    return nwZeile(`Energieträger ${inp(b + '.name', '', 'n', 'placeholder="z. B. Erdgas, Fernwärme"')}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`);
+  }).join('');
+  const datum = (b, pf) => `<input type="date" data-b="${b}" data-pf="${pf}" value="${esc(hole(b))}">`;
+  const per = E.perioden.map((p, i) => {
+    const b = `energie.perioden.#${p.id}`, pf = `energie.perioden.${p.id}`, R = V.perioden[i];
+    return `<tr><td>${i + 1}</td><td class="zeitraum">${datum(b + '.von', pf + '.von')} – ${datum(b + '.bis', pf + '.bis')}</td>
+      <td>${inp(b + '.kwh', pf + '.kwh')}</td><td>${inp(b + '.ww', pf + '.ww')}</td><td>${inp(b + '.kf', pf + '.kf')}</td>
+      <td>${inp(b + '.kfQuelle', pf + '.kfQuelle', 'q', 'placeholder="DWD, PLZ, Zeitraum"')}</td>
+      <td class="zahl" data-o="ep:${p.id}">${ok(R.bereinigt) ? W(R.bereinigt, 0) : '–'}</td>${E.art === 'nichtwohn' ? `<td>${inp(b + '.strom', '')}</td>` : ''}</tr>`;
+  }).join('');
+  const vglZeile = nwZeile(E.art === 'wohn' ? 'Vergleichswert (zur Einordnung)' : 'Vergleichswert Heizung + Warmwasser für die Gebäudekategorie', 'e<sub>V</sub>', 'kWh/(m²·a)', 'energie.vergleich', 'energie.vergleich', '<td></td>');
+  return `<div class="karte"><h2>Energieausweis – Lern- und Vorplanungswerkzeug</h2>
+    <p class="hinweis">Zwei Arten: Der <b>Verbrauchsausweis</b> wertet die gemessenen Verbräuche dreier Jahre aus, der Heizanteil wird mit dem Klimafaktor des Deutschen Wetterdienstes auf ein Normjahr umgerechnet. Der <b>Bedarfsausweis</b> berechnet den Energiebedarf aus Gebäude und Anlagentechnik – bei Nichtwohngebäuden nach DIN V 18599 (Zonen, Heizung, Warmwasser, Beleuchtung, Lüftung, Kühlung). Diese App rechnet den Bedarf nur <b>vereinfacht</b> aus der Heizlast über die Gradtagzahl – als Lernwert, nicht als Bedarfsausweis.
+    Kein amtlicher Energieausweis: Ausstellen dürfen nur Berechtigte; ab 2027 ändert das GModG Form und Inhalt (Ausweise bis 31.12.2026 gelten zehn Jahre).</p></div>
+  <div class="karte"><h3>Grunddaten</h3>
+    <div class="reihe drei"><label class="feld">Gebäudeart ${sel('energie.art', 'energie.art', [['', '— wählen —'], ['wohn', 'Wohngebäude'], ['nichtwohn', 'Nichtwohngebäude (z. B. Kita)']])}</label>
+      ${feld(E.art === 'wohn' ? 'Gebäudenutzfläche A<sub>N</sub>' : 'Bezugsfläche (Nettogrundfläche)', 'energie.flaeche', 'energie.flaeche', 'm²', 'z')}
+      ${feld('Quelle der Fläche', 'energie.flaecheQuelle', 'energie.flaecheQuelle', '', 't', 'placeholder="z. B. Flächenberechnung DIN 277, Plan …"')}</div>
+    <label class="feld">Energieträger für Heizung und Warmwasser ${sel('energie.traegerId', 'energie.traegerId', trOpts)}</label>
+    <div class="tabwrap"><table class="tab">${kopf}${tr}</table></div>
+    <button class="btn btn-klein" style="margin-top:8px" data-a="nw-neu" data-art="traeger">+ Energieträger</button></div>
+  <div class="karte"><h3>Verbrauchsausweis</h3>
+    <p class="hinweis klein">Je Zeile ein Abrechnungsjahr (12 Monate). Verbrauch als Endenergie in kWh (Gas: m³ · Brennwert aus der Abrechnung). Heizanteil = Verbrauch − Warmwasser, bereinigt mit dem Klimafaktor; Warmwasser bleibt unbereinigt.</p>
+    <div class="tabwrap"><table class="tab"><tr><th>#</th><th>Abrechnungszeitraum</th><th class="zahl">Verbrauch Heizung + WW<br>kWh</th><th class="zahl">davon Warmwasser<br>kWh</th><th class="zahl">Klimafaktor<br>–</th><th>Quelle Klimafaktor</th><th class="zahl">bereinigt<br>kWh</th>${E.art === 'nichtwohn' ? '<th class="zahl">Strom (optional)<br>kWh</th>' : ''}</tr>${per}</table></div>
+    <div class="tabwrap" style="margin-top:10px"><table class="tab">${kopf}${vglZeile}</table></div>
+    <div data-o="e-verbrauch">${energieVerbrauchHtml(K)}</div></div>
+  <div class="karte"><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert)</h3>
+    <p class="hinweis klein">H = Φ<sub>HL,Geb</sub> / (20 °C − θ<sub>e</sub>); Q<sub>h</sub> = H · G<sub>t20/15</sub> · 24 h / 1000; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub>. Ohne solare und innere Gewinne, ohne Hilfsenergie – liegt deshalb eher zu hoch. Kein Ersatz für DIN V 18599.</p>
+    <div class="tabwrap"><table class="tab">${kopf}
+      ${nwZeile('Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)', 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>')}
+      ${nwZeile('Anlagenaufwandszahl Heizung', 'e<sub>g</sub>', '–', 'energie.bedarf.eg', 'energie.bedarf.eg', '<td></td>')}
+      ${nwZeile('Warmwasserbedarf (Endenergie)', 'q<sub>w</sub>', 'kWh/(m²·a)', 'energie.bedarf.qww', 'energie.bedarf.qww', '<td></td>')}</table></div>
+    <div data-o="e-bedarf">${energieBedarfHtml(K)}</div></div>`;
+}
+const eKw = (t, x, e = 'kWh/(m²·a)') => `<div>${t}<b>${ok(x) ? W(x, 1) + ' ' + e : '–'}</b></div>`;
+const eKlasse = k => (k ? `<div>Effizienzklasse<b>${esc(k)}</b></div>` : '');
+const eKlHinweis = () => (S.energie.art === 'wohn' ? `<p class="hinweis klein">Klassengrenzen: ${esc(ENERGIEKLASSEN_QUELLE.text)}${ENERGIEKLASSEN_QUELLE.geprueft ? '' : ' – <span class="pruefen" style="display:inline">noch gegen den Gesetzestext prüfen</span>'}.</p>` : '');
+const eFehl = (fehlt, was) => `<div class="fehlliste"><h3>${was} unvollständig – kein Ergebnis</h3><ul>${fehlt.map(x => `<li>${esc(x.text)}</li>`).join('')}</ul></div>`;
+function energieVerbrauchHtml(K) {
+  const V = K.verbrauch, art = S.energie.art;
+  if (!V.vollstaendig) return eFehl(V.fehlt, 'Verbrauchsausweis');
+  return `<div class="ergebnis">${eKw('Endenergiekennwert e<sub>End</sub>', V.eEnd)}${eKw('Primärenergiekennwert e<sub>P</sub>', V.ePrim)}${ok(V.eStrom) ? eKw('Stromkennwert', V.eStrom) : ''}${eKlasse(V.klasse)}</div>
+    ${energieSkala(V.eEnd, art, K.vergleich)}${eKlHinweis()}
+    <p class="hinweis klein">e<sub>End</sub> = Σ (Heizanteil · Klimafaktor + Warmwasser) / (${V.n} Jahre · ${W(K.A, 1)} m²); e<sub>P</sub> = e<sub>End</sub> · f<sub>p</sub> = ${W(V.eEnd, 1)} · ${W(K.fp, 2)}.</p>`;
+}
+function energieBedarfHtml(K) {
+  const B = K.bedarf;
+  if (!B.vollstaendig) return eFehl(B.fehlt, 'Bedarf');
+  return `<div class="ergebnis"><div>H<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub><b>${W(B.Qh, 0)} kWh/a</b></div>${eKw('Endenergie', B.eEnd)}${eKw('Primärenergie', B.ePrim)}${eKlasse(B.klasse)}</div>
+    ${energieSkala(B.eEnd, S.energie.art, K.vergleich)}${eKlHinweis()}`;
+}
+// Live-Aktualisierung im Tab „8 Energieausweis“ (ohne Neuaufbau, damit der Cursor im Feld bleibt)
+function aktualisiereEnergie() {
+  const K = energieK(), o = k => document.querySelector(`[data-o="${k}"]`);
+  const set = (k, h) => { const el = o(k); if (el) el.innerHTML = h; };
+  set('e-verbrauch', energieVerbrauchHtml(K));
+  set('e-bedarf', energieBedarfHtml(K));
+  S.energie.perioden.forEach((p, i) => { const R = K.verbrauch.perioden[i]; set('ep:' + p.id, ok(R.bereinigt) ? W(R.bereinigt, 0) : '–'); });
+  document.querySelectorAll('#tab-energie [data-o^="nws:"]').forEach(el => { el.innerHTML = badge(hole(el.dataset.o.slice(4))); });
+}
 function bauteilNachweiseHtml() {
   const ws = S.bauteile.filter(b => b.herkunft === 'waermeschutz' && !(b.art === 'Fenster' || b.art === 'Außentür'));
   if (!ws.length) return '';
@@ -546,13 +642,50 @@ function rTabelle() {
       <div class="haupt">Gebäudeheizlast ${G.geb && G.geb.ts ? 'Φ<sub>HL,Geb</sub>' : 'Σ Φ<sub>HL</sub>'} ${info('PhiGeb')}<b>${G.geb ? W(G.geb.phiHL / 1000, 2) + ' kW' : '–'}</b></div>
       <div>Nachweis Wärmeerzeuger ${info('eta_nw')}<b>${nw ? `η = ${W(nw.eta, 3)} ${nw.erfuellt ? '<span class="status ok">erfüllt</span>' : '<span class="status no">nicht erfüllt</span>'}` : `<span style="font-size:.85rem;font-weight:400">${esc(nachweisText())}</span>`}</b></div>
       <div>Räume<b>${nV} von ${S.raeume.length} vollständig</b></div></div>
-    <p class="hinweis klein">Rechenweg eines Raums über ▸ aufklappen. „Ändern“ öffnet den Raum im Tab „6 Räume“. Druckfertig im Tab „8 Ausdruck“.</p></div>`;
-  return `${kopf}<div class="karte"><h2>Raumtabelle</h2><div class="tabwrap"><table class="tab">
+    <p class="hinweis klein">Rechenweg eines Raums über ▸ aufklappen. „Ändern“ öffnet den Raum im Tab „6 Räume“. Druckfertig im Tab „9 Ausdruck“.</p></div>`;
+  return `${kopf}${verlusteHtml()}<div class="karte"><h2>Raumtabelle</h2><div class="tabwrap"><table class="tab">
     <tr><th></th><th>Nr.</th><th>Raum</th><th class="zahl">A ${info('A')}<br>m²</th><th class="zahl">V ${info('Vi')}<br>m³</th><th class="zahl">θ<sub>int</sub> ${info('theta_int')}<br>°C</th><th class="zahl">Φ<sub>T</sub> ${info('PhiT')}<br>W</th><th class="zahl">Φ<sub>V</sub> ${info('PhiV')}<br>W</th><th class="zahl">Φ<sub>RH</sub> ${info('PhiRH')}<br>W</th><th class="zahl">Φ<sub>HL</sub> ${info('PhiHL')}<br>W</th><th class="zahl">φ ${info('phi')}<br>W/m²</th><th>Status</th><th></th></tr>
     ${z}
     <tr class="summe"><td></td><td></td><td>Summe</td><td class="zahl">${s ? W(s.A, 2) : '–'}</td><td class="zahl">${s ? W(s.V, 1) : '–'}</td><td></td><td class="zahl">${s ? W(s.phiT) : '–'}</td><td class="zahl">${s ? W(s.phiV) : '–'}</td><td class="zahl">${s ? W(s.phiRH) : '–'}</td><td class="zahl">${s ? W(s.phiHL) : '–'}</td><td class="zahl">${s ? W(s.phiSpez, 1) : '–'}</td><td colspan="2">${s ? '' : '<span class="status no">Räume unvollständig</span>'}</td></tr>
     </table></div>
     ${gebHinweis()}</div>`;
+}
+// „Wohin geht die Wärme?“ – Summe der Raumheizlasten nach Bauteil und Lüftung (nur vollständige Räume)
+function verlusteHtml() {
+  const vR = G.raeume.filter(R => R.vollstaendig);
+  if (!vR.length) return '';
+  const m = new Map();
+  vR.forEach(R => R.zeilen.forEach(z => { if (ok(z.phi) && z.phi > 0) { const b = S.bauteile.find(x => x.id === z.btId); const k = b ? b.name || 'Bauteil' : 'Bauteil ?'; m.set(k, (m.get(k) || 0) + z.phi); } }));
+  const lueft = vR.reduce((a, R) => a + (ok(R.phiV) ? R.phiV : 0), 0);
+  const posten = [...m.entries()].map(([n, w]) => ({ n, w, l: false })).concat(lueft > 0 ? [{ n: 'Lüftung (Leckage, Zuluft, Mindestluft)', w: lueft, l: true }] : []).sort((a, b) => b.w - a.w);
+  const sum = posten.reduce((a, p) => a + p.w, 0), max = posten.length ? posten[0].w : 1;
+  return `<div class="karte"><h2>Wohin geht die Wärme?</h2>
+    <div class="verluste">${posten.map(p => `<div class="vl-zeile"><span class="vl-name" title="${esc(p.n)}">${esc(p.n)}</span><span class="vl-balken"><i class="${p.l ? 'lueft' : ''}" style="width:${(p.w / max * 100).toFixed(1)}%"></i></span><span class="vl-wert">${W(p.w)} W · ${W(p.w / sum * 100, 0)} %</span></div>`).join('')}</div>
+    <p class="hinweis klein">Summe der Raumheizlasten${vR.length < G.raeume.length ? ` (${vR.length} von ${G.raeume.length} Räumen vollständig)` : ''}: ${W(sum)} W. Wärmegewinne aus wärmeren Nachbarräumen sind nicht abgezogen.</p></div>`;
+}
+// Ampel je Tab: grün = fertig, rot = es fehlt etwas, nichts = noch nicht begonnen
+function tabStatus() {
+  const st = {};
+  const P = S.projekt;
+  st.projekt = P.standortId && S.optionen.verfahren && ok(num(P.phiWE)) ? 'ok' : 'no';
+  const ws = S.bauteile.filter(b => b.nachweis && b.nachweis.glaser);
+  st.glaser = ws.length ? (ws.every(b => b.nachweis.glaser.ok !== false && !b.nachweis.glaser.muFehlt) ? 'ok' : 'no') : '';
+  st.bauteile = S.bauteile.length ? (S.bauteile.every(b => ok(num(b.U)) && ok(num(b.dUWB)) && String(b.quelle || '').trim()) ? 'ok' : 'no') : '';
+  const nwFehlt = G.raeume.some((R, i) => raumHatEingaben(S.raeume[i]) && R.fehlt.some(x => x.pfad.startsWith('nw.')));
+  st.normwerte = S.raeume.length ? (nwFehlt ? 'no' : 'ok') : '';
+  st.raum = S.raeume.length ? (G.raeume.every(R => R.vollstaendig) ? 'ok' : 'no') : '';
+  st.tabelle = G.nachweis ? (G.nachweis.erfuellt ? 'ok' : 'no') : (S.raeume.length ? 'no' : '');
+  if (S.energie.art) { const K = energieK(); st.energie = K.verbrauch.vollstaendig || K.bedarf.vollstaendig ? 'ok' : 'no'; }
+  return st;
+}
+function zeigeTabStatus() {
+  const st = tabStatus();
+  document.querySelectorAll('#tabs button').forEach(b => {
+    let s = b.querySelector('.tab-st');
+    if (!s) { s = document.createElement('span'); s.className = 'tab-st'; b.appendChild(s); }
+    const w = st[b.dataset.tab] || '';
+    s.className = 'tab-st ' + w; s.title = w === 'ok' ? 'fertig' : w === 'no' ? 'es fehlt noch etwas' : '';
+  });
 }
 // Herleitung der Gebäudeheizlast (Verfahren DIN/TS: Formblatt G 2 des wbs-Musterbeispiels)
 function gebHinweis() {
@@ -765,6 +898,8 @@ function markiere() {
   // neuer, noch leerer Raum nicht rot färben – erst ab der ersten Eingabe
   if (RE && raumHatEingaben(gewaehlt())) RE.fehlt.forEach(x => (x.pfad.startsWith('raum.') ? raum : glob).add(x.pfad));
   if (G.fehltWE && S.raeume.length) glob.add('projekt.phiWE');
+  // Energieausweis: fehlende Felder erst rot, wenn die Gebäudeart gewählt ist
+  if (tab === 'energie' && S.energie.art) { const K = energieK(); K.verbrauch.fehlt.concat(K.bedarf.fehlt).forEach(x => glob.add(x.pfad)); }
   document.querySelectorAll('[data-pf]').forEach(el => {
     const pf = el.dataset.pf;
     el.classList.toggle('fehlt', (pf.startsWith('raum.') ? raum : glob).has(pf));
@@ -810,11 +945,13 @@ function nachEingabe(el) {
   markiere();
   if (tab === 'bauteile') S.bauteile.forEach(b => { const x = document.querySelector(`[data-o="uc:${b.id}"]`); if (x) x.innerHTML = ucText(b); });
   if (tab === 'normwerte' && el) { const b = el.dataset.b.replace(/\.(wert|quelle|geprueft)$/, ''); const x = document.querySelector(`[data-o="nws:${b}"]`); if (x) x.innerHTML = badge(hole(b)); }
+  if (tab === 'energie') aktualisiereEnergie();
   if (tab === 'projekt') {
     const x = document.querySelector('[data-o="nachweis"]'); if (x) x.textContent = nachweisText();
     const sk = document.querySelector('[data-o="schnitt"]'); if (sk) sk.innerHTML = schnittSvg(S.gebaeude, S.bauteile);
   }
   $('z-bauteile').textContent = S.bauteile.length; $('z-raeume').textContent = S.raeume.length;
+  zeigeTabStatus();
 }
 
 // ── Aktionen ──────────────────────────────────────────────────────────────
@@ -831,7 +968,8 @@ const AKTION = {
   },
   'nw-neu'(d) {
     const L = { standorte: () => ({ id: neueId('st'), name: '', te: leerNW2(), tme: leerNW2() }), raumarten: () => ({ id: neueId('ra'), name: '', tint: leerNW2(), nmin: leerNW2() }),
-      e: () => ({ id: neueId('e'), klasse: '', w: leerNW2() }), eps: () => ({ id: neueId('ep'), klasse: '', w: leerNW2() }) };
+      e: () => ({ id: neueId('e'), klasse: '', w: leerNW2() }), eps: () => ({ id: neueId('ep'), klasse: '', w: leerNW2() }),
+      traeger: () => ({ id: neueId('tr'), name: '', fp: leerNW2() }) };
     S.normwerte[d.art].push(L[d.art]());
   },
   'nw-weg'(d) { if (!confirm('Zeile löschen? Räume, die sie verwenden, werden unvollständig.')) return false; S.normwerte[d.art] = S.normwerte[d.art].filter(x => x.id !== d.id); },

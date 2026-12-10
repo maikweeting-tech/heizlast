@@ -173,11 +173,13 @@ function leeresProjekt() {
       raumarten: [{ id: neueId('ra'), name: '', tint: leerNW(), nmin: leerNW() }],
       fg1: leerNW(), Gw: leerNW(), rhocp: leerNW(),
       qenv50: leerNW(), fenv: leerNW(), fGeb: leerNW(),   // nur Verfahren DIN/TS 12831-1:2020
+      traeger: [{ id: neueId('tr'), name: '', fp: leerNW() }],   // Energieträger mit Primärenergiefaktor (Energieausweis)
       e: [{ id: neueId('e'), klasse: '', w: leerNW() }],
       eps: [{ id: neueId('ep'), klasse: '', w: leerNW() }]
     },
     bauteile: [],
-    raeume: []
+    raeume: [],
+    energie: leereEnergie()
     // vorzeigeRaeume: [Raum-IDs] wird beim ersten Öffnen der Vorzeigeseite gesetzt (Standard: erster Raum)
   };
 }
@@ -369,7 +371,7 @@ function rechneRaum(raum, P) {
     }
     const phi = An * Uk * f * dth;
     zeilen.push({
-      typ: 'T', flId: fl.id, label: `${bt ? nameOd(bt.name, 'Bauteil') : 'Bauteil ?'}${fl.ausrichtung ? ' (' + fl.ausrichtung + ')' : ''}`,
+      typ: 'T', flId: fl.id, btId: fl.bauteilId, label: `${bt ? nameOd(bt.name, 'Bauteil') : 'Bauteil ?'}${fl.ausrichtung ? ' (' + fl.ausrichtung + ')' : ''}`,
       an: fl.an, bezug: An, einheit: 'm²', Ab, Az, masz, fL, fH, U, dU, Uk, ukName, f, fText, fWerte, dth, phi, gewinn: ok(phi) && phi < 0
     });
   });
@@ -557,7 +559,70 @@ function leseBauteilDatei(obj) {
   return null;
 }
 
+// ── Energieausweis (Lern- und Vorplanungswerkzeug) ───────────────────────
+// Effizienzklassen Wohngebäude, Endenergie in kWh/(m²·a): Obergrenze (exklusiv) je Klasse.
+// GEG 2024, Anlage 10 – Werte noch gegen den Gesetzestext (bzw. GModG) prüfen.
+const ENERGIEKLASSEN = [['A+', 30], ['A', 50], ['B', 75], ['C', 100], ['D', 130], ['E', 160], ['F', 200], ['G', 250], ['H', Infinity]];
+const ENERGIEKLASSEN_QUELLE = { text: 'GEG 2024, Anlage 10 (Effizienzklassen Wohngebäude, Endenergie)', geprueft: '' };
+const energieKlasse = e => (ok(e) ? ENERGIEKLASSEN.find(([, g]) => e < g)[0] : '');
+const leerePeriode = () => ({ id: neueId('ep'), von: '', bis: '', kwh: '', ww: '', kf: '', kfQuelle: '', strom: '' });
+function leereEnergie() {
+  return { art: '', flaeche: '', flaecheQuelle: '', traegerId: '',
+    perioden: [leerePeriode(), leerePeriode(), leerePeriode()],
+    vergleich: leerNW(),
+    bedarf: { gt: leerNW(), eg: leerNW(), qww: leerNW() } };
+}
+// Verbrauchskennwert: Heizanteil mit Klimafaktor bereinigt, Warmwasser unbereinigt, Mittel über die Perioden (je 12 Monate)
+// Bedarf (vereinfacht, Gradtagzahlverfahren): H = Φ_HL,Geb / (20 °C − θ_e); Q_h = H · G_t20/15 · 24 h / 1000
+function energieKennwerte(P, G) {
+  const E = P.energie || leereEnergie(), NW = P.normwerte;
+  const v = pruefer();
+  v.bed(E.art === 'wohn' || E.art === 'nichtwohn', 'energie.art', 'Gebäudeart (Wohn- oder Nichtwohngebäude) wählen');
+  const A = v.ein(E.flaeche, 'energie.flaeche', E.art === 'wohn' ? 'Gebäudenutzfläche A_N' : 'Bezugsfläche (Nettogrundfläche)');
+  if (ok(A)) v.bed(A > 0, 'energie.flaeche', 'Bezugsfläche muss größer als 0 sein');
+  v.bed(nameOd(E.flaecheQuelle, ''), 'energie.flaecheQuelle', 'Quelle der Bezugsfläche fehlt');
+  const tr = (NW.traeger || []).find(t => t.id === E.traegerId);
+  const fp = tr ? v.nw(tr.fp, `nw.tr.${tr.id}.fp`, `Primärenergiefaktor ${nameOd(tr.name, '?')}`) : (v.bed(false, 'energie.traegerId', 'Energieträger wählen'), NaN);
+  const vb = v.fehlt.slice();   // Grunddaten gelten für Verbrauch und Bedarf
+  const perioden = (E.perioden || []).map((p, i) => {
+    const t = `Jahr ${i + 1}`, pf = `energie.perioden.${p.id}`;
+    const kwh = v.ein(p.kwh, pf + '.kwh', `${t}: Verbrauch Heizung + Warmwasser`);
+    const ww = v.ein(p.ww, pf + '.ww', `${t}: Anteil Warmwasser (0 eintragen, wenn keiner)`);
+    const kf = v.ein(p.kf, pf + '.kf', `${t}: Klimafaktor`);
+    v.bed(nameOd(p.kfQuelle, ''), pf + '.kfQuelle', `${t}: Quelle Klimafaktor fehlt (z. B. DWD, Postleitzahl, Zeitraum)`);
+    v.bed(nameOd(p.von, '') && nameOd(p.bis, ''), pf + '.von', `${t}: Abrechnungszeitraum fehlt`);
+    if (ok(kwh) && ok(ww)) v.bed(ww <= kwh, pf + '.ww', `${t}: Warmwasser größer als Gesamtverbrauch`);
+    const strom = num(p.strom);
+    const heiz = kwh - ww, bereinigt = heiz * kf + ww;
+    return { heiz, ww, kf, bereinigt, strom: ok(strom) ? strom : NaN };
+  });
+  const n = perioden.length;
+  const vollV = v.fehlt.length === 0 && n > 0;
+  const sumB = perioden.reduce((a, p) => a + p.bereinigt, 0);
+  const sumS = perioden.reduce((a, p) => a + (ok(p.strom) ? p.strom : 0), 0);
+  const eEnd = vollV ? sumB / (n * A) : NaN;
+  const verbrauch = { vollstaendig: vollV, fehlt: v.fehlt, perioden, n, eEnd, ePrim: eEnd * fp,
+    eStrom: vollV && perioden.some(p => ok(p.strom)) ? sumS / (n * A) : NaN, klasse: E.art === 'wohn' ? energieKlasse(eEnd) : '' };
+  // vereinfachter Bedarf
+  const b = pruefer(); vb.forEach(x => b.fehlt.push(x));
+  const B = E.bedarf || {};
+  const phi = G && G.geb ? G.geb.phiHL : NaN;
+  b.bed(ok(phi), 'energie.heizlast', 'Gebäudeheizlast fehlt (alle Räume vollständig rechnen)');
+  const te = G ? G.te : NaN;
+  b.bed(ok(te), 'energie.heizlast', 'Norm-Außentemperatur fehlt');
+  const gt = b.nw(B.gt, 'energie.bedarf.gt', 'Gradtagzahl G_t20/15');
+  const eg = b.nw(B.eg, 'energie.bedarf.eg', 'Anlagenaufwandszahl e_g');
+  const qww = b.nw(B.qww, 'energie.bedarf.qww', 'Warmwasserbedarf q_w');
+  const H = phi / (20 - te), Qh = H * gt * 24 / 1000;
+  const vollB = b.fehlt.length === 0;
+  const qh = Qh / A, eEndB = qh * eg + qww;
+  const bedarf = { vollstaendig: vollB, fehlt: b.fehlt, H, Qh, qh, eEnd: vollB ? eEndB : NaN, ePrim: vollB ? eEndB * fp : NaN, klasse: vollB && E.art === 'wohn' ? energieKlasse(eEndB) : '' };
+  const vg = E.vergleich && ok(num(E.vergleich.wert)) ? num(E.vergleich.wert) : NaN;
+  return { verbrauch, bedarf, A, fp, vergleich: vg };
+}
+
 if (typeof module !== 'undefined') module.exports = {
+  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, leereEnergie, leerePeriode, energieKennwerte,
   NORMSTAND, VERFAHREN, HINWEIS_2017, QUELLE_LAASCH, QUELLE_WBS, formeln, ANGRENZUNG, num, fmt, fmtV, ok, einheitenPruefung, einheitProdukt, EINH,
   leeresProjekt, leererRaum, leereFlaeche, leereTeilflaeche, neueId, raumHatEingaben, entwurfUebernehmen, neuerRaum, raumDuplizieren, raumLoeschen, rechneRaum, rechneGebaeude, bauteilAusWaermeschutz, leseBauteilDatei, FH21_BAUTEILE_KEY, rhModusVon
 };
