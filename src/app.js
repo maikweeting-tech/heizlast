@@ -473,7 +473,8 @@ function bauteilNachweiseHtml() {
     if (!n) return `<tr><td>${esc(b.name)}</td><td colspan="4"><i>Nachweise nicht übergeben – Bauteil im Tab „2 Wärmeschutz“ berechnen und neu übergeben.</i></td></tr>`;
     const m = n.min, g = n.gmodg, s = n.schimmel, gl = n.glaser;
     const minT = m ? `R = ${v(m.Rvorh, 2)} ≥ R<sub>min</sub> = ${v(m.rmin, 2)}<br>${ja(m.ok, m.ok ? 'erfüllt' : 'nicht erfüllt')}${m.geprueft ? '' : '<br><span class="no">R<sub>min</sub> ungeprüft</span>'}` : '–';
-    const gT = !g ? '–' : g.fall === 'neubau' ? `U = ${v(g.Ur, 2)} / U<sub>Ref</sub> = ${v(g.umax, 2)}<br>${ja(g.ok, g.ok ? 'Referenz erreicht' : 'Referenz verfehlt')}`
+    const gT = !g ? '–' : g.fall === 'nwg' ? `${g.faktor === 0.5 ? `U · 0,5 = ${v(g.Ur, 2)} · 0,5 = ${v(g.Uw, 3)}` : `U = ${v(g.Ur, 2)}`} ≤ Ū<sub>max</sub> = ${v(g.umax, 2)}<br><span style="font-size:7pt">§ 19, Anl. 3 Nr. ${esc(g.nr)}, Zone ${esc(g.zone)}</span><br>${ja(g.ok, g.ok ? 'eingehalten' : 'überschritten')}`
+      : g.fall === 'neubau' ?`U = ${v(g.Ur, 2)} / U<sub>Ref</sub> = ${v(g.umax, 2)}<br>${ja(g.ok, g.ok ? 'Referenz erreicht' : 'Referenz verfehlt')}`
       : g.keine ? `Anl. 7 Nr. ${esc(g.nr)}: keine Anforderung` : `U = ${v(g.Ur, 2)} ≤ U<sub>max</sub> = ${v(g.umax, 2)} (Anl. 7 Nr. ${esc(g.nr)})<br>${ja(g.ok, g.ok ? 'erfüllt' : 'nicht erfüllt')}`;
     const sT = s ? `θ<sub>si</sub> = ${v(s.thetaSi, 1)} ≥ ${v(s.thetaMin, 1)} °C, f<sub>Rsi</sub> = ${v(s.fRsi, 2)}<br>${ja(s.ok, s.ok ? 'kein Schimmel' : 'Schimmelgefahr')}` : '–';
     const glT = !gl ? '–' : gl.muFehlt ? `μ fehlt: ${esc(gl.muFehlt.join(', '))}`
@@ -485,6 +486,7 @@ function bauteilNachweiseHtml() {
   }).join('');
   return `<h3 class="rw-raum">Wärmeschutznachweise der Bauteile (aus Tab „2 Wärmeschutz“)</h3>
   <table class="nachweise"><thead><tr><th>Bauteil</th><th>Mindestwärmeschutz DIN 4108-2<br>R in m²K/W</th><th>GModG<br>U in W/(m²·K)</th><th>Schimmel (Fläche)</th><th>Tauwasser Glaser DIN 4108-3</th></tr></thead><tbody>${zeilen}</tbody></table>
+  ${ws.some(b => b.nachweis && b.nachweis.gmodg && b.nachweis.gmodg.fall === 'nwg') ? `<p style="font-size:7.8pt">GModG Nichtwohngebäude (§ 19 mit Anlage 3): Der Höchstwert gilt für den flächengewichteten Mittelwert Ū der opaken Außenbauteile je Temperaturzone (≥ 19 °C: 0,28; 12 bis < 19 °C: 0,50 W/(m²·K)); Bauteile gegen Erdreich oder unbeheizte Räume zählen mit dem Faktor 0,5. Hält jedes Bauteil den Höchstwert ein, ist auch der Mittelwert eingehalten.</p>` : ''}
   <p style="font-size:7.8pt;color:#5b6470">Ausführliche Rechnung (Temperaturverlauf, Glaser-Diagramm) im Ausdruck der Wärmeschutz-App. Schimmelnachweis für die ungestörte Fläche (θ<sub>i</sub> 20 °C, φ<sub>i</sub> 50 %, θ<sub>e</sub> −5 °C).</p>`;
 }
 // Kurzform für die Vorzeigeseite
