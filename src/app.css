@@ -199,6 +199,8 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .blatt .warn { border: 1pt solid var(--p-rot); color: var(--p-rot); padding: 5px 8px; margin: 6px 0; break-inside: avoid; }
 .blatt .fuss { margin-top: 12px; padding-top: 5px; border-top: 1pt solid var(--p-navy); font-size: 7.8pt; color: #5b6470; display: flex; justify-content: space-between; gap: 10px; break-inside: avoid; }
 .blatt .block { break-inside: avoid; }
+.blatt .ergebnis, .blatt .ergebnis div { break-inside: avoid; }
+.blatt h3 { break-after: avoid; }
 .blatt ul { margin: 0 0 4px; padding-left: 16px; }
 .blatt .hinweis { font-size: 7.8pt; color: #5b6470; }
 .blatt .fuss span:last-child { flex: none; white-space: nowrap; }

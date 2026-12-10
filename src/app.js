@@ -436,7 +436,9 @@ function energieBlattHtml() {
     return `<tr><td>${i + 1}</td><td>${d(p.von)} – ${d(p.bis)}</td><td class="z">${ok(num(p.kwh)) ? W(num(p.kwh), 0) : '–'}</td><td class="z">${ok(num(p.ww)) ? W(num(p.ww), 0) : '–'}</td><td class="z">${ok(num(p.kf)) ? W(num(p.kf), 2) : '–'}</td><td>${esc(p.kfQuelle || '–')}</td><td class="z">${ok(R.bereinigt) ? W(R.bereinigt, 0) : '–'}</td></tr>`; }).join('');
   const fehl = (f, was) => `<p class="no" style="font-size:8pt">${was} unvollständig: ${esc(f.map(x => x.text).join('; '))}</p>`;
   const kw = (t, x) => `<div>${t}<b>${ok(x) ? W(x, 1) + ' kWh/(m²·a)' : '–'}</b></div>`;
-  const verbrauch = `<h3 class="rw-raum">Verbrauchskennwert</h3>
+  const vLeer = E.perioden.every(p => ['von', 'bis', 'kwh', 'ww', 'kf', 'kfQuelle', 'strom'].every(k => !String(p[k] || '').trim()));
+  const verbrauch = vLeer ? `<h3 class="rw-raum">Verbrauchskennwert</h3>
+    <p style="font-size:8pt">Keine Verbrauchsdaten eingetragen (z. B. Neubau ohne Abrechnungen) – nur der Bedarf wird ausgewiesen.</p>` : `<h3 class="rw-raum">Verbrauchskennwert</h3>
     <div class="block"><table><thead><tr><th>#</th><th>Abrechnungszeitraum</th><th class="z">Verbrauch Hzg. + WW in kWh</th><th class="z">davon WW in kWh</th><th class="z">Klimafaktor</th><th>Quelle Klimafaktor</th><th class="z">bereinigt in kWh</th></tr></thead><tbody>${per}</tbody></table></div>
     ${V.vollstaendig ? `<div class="ergebnis">${kw('Endenergie e<sub>End</sub>', V.eEnd)}${kw('Primärenergie e<sub>P</sub>', V.ePrim)}${ok(V.eStrom) ? kw('Strom', V.eStrom) : ''}${V.klasse ? `<div>Effizienzklasse<b>${esc(V.klasse)}</b></div>` : ''}</div>
       ${energieSkala(V.eEnd, E.art, K.vergleich)}
