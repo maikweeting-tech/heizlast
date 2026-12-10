@@ -414,6 +414,12 @@ function energieBedarfHtml(K) {
   return `<div class="ergebnis"><div>H<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub><b>${W(B.Qh, 0)} kWh/a</b></div>${eKw('Endenergie', B.eEnd)}${eKw('Primärenergie', B.ePrim)}${eKlasse(B.klasse)}</div>
     ${energieSkala(B.eEnd, S.energie.art, K.vergleich)}${eKlHinweis()}`;
 }
+// Kurzbeschreibung für den Ausdruck: Absätze (Leerzeile) und Zeilenumbrüche bleiben, **fett** wird fett
+function beschreibungHtml(t) {
+  const txt = String(t || '').trim();
+  if (!txt) return '<p><i>Keine Kurzbeschreibung eingetragen.</i></p>';
+  return txt.split(/\n\s*\n/).map(a => `<p>${idx(esc(a.trim())).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</p>`).join('');
+}
 // Abschnitt 6 im Ausdruck (nur wenn im Tab „8 Energieausweis“ eine Gebäudeart gewählt ist)
 function energieBlattHtml() {
   const E = S.energie;
@@ -885,7 +891,7 @@ function blattHtml() {
   </div>
   ${unvoll ? `<div class="warn">${unvoll} von ${G.raeume.length} Räumen unvollständig – ohne Ergebnis. Gebäudeheizlast und Nachweis entfallen, bis alle Angaben vorliegen.</div>` : ''}
   <h2><span class="nr">1</span>Kurzbeschreibung, Regelwerk, Randbedingungen</h2>
-  <p>${idx(esc(P.beschreibung)) || '<i>Keine Kurzbeschreibung eingetragen.</i>'}</p>
+  ${beschreibungHtml(P.beschreibung)}
   ${S.gebaeude.geschosse.length ? `<div class="block schnitt-block"><p style="margin:4px 0 2px"><b>Gebäudeschnitt (schematisch, ohne Maßstab)</b> – rot: Stelle ohne benanntes Bauteil</p>${schnittSvg(S.gebaeude, S.bauteile)}</div>` : ''}
   <p><b>Regelwerk:</b> geltend DIN EN 12831-1:2017-09 (<span class="${normBadge(NORMSTAND[0])[0]}">${normBadge(NORMSTAND[0])[1]}</span>) mit DIN/TS 12831-1:2020-04 (<span class="${normBadge(NORMSTAND[1])[0]}">${normBadge(NORMSTAND[1])[1]}</span>). Gerechnet wird raumweise nach dem unten genannten Rechenweg. Standort: ${st ? esc(st.name) : '–'}.</p>
   <p><b>Rechenansatz:</b></p><ul>${varTxt}</ul>
