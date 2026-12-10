@@ -292,3 +292,5 @@ label.feld.rl-auswahl { display: none; }
 .vl-balken i.lueft { background: #4a8fb8; }
 .vl-wert { text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .vl-balken i { background: #9fb3c8; } }
+.blatt .energieskala, .blatt .es-seg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.blatt .energieskala { margin: 30px 0 22px; break-inside: avoid; }

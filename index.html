@@ -302,6 +302,8 @@ label.feld.rl-auswahl { display: none; }
 .vl-balken i.lueft { background: #4a8fb8; }
 .vl-wert { text-align: right; font-variant-numeric: tabular-nums; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .vl-balken i { background: #9fb3c8; } }
+.blatt .energieskala, .blatt .es-seg { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.blatt .energieskala { margin: 30px 0 22px; break-inside: avoid; }
 
 </style>
 <style id="druckstil"></style>
@@ -1656,6 +1658,38 @@ function energieBedarfHtml(K) {
   return `<div class="ergebnis"><div>H<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub><b>${W(B.Qh, 0)} kWh/a</b></div>${eKw('Endenergie', B.eEnd)}${eKw('Primärenergie', B.ePrim)}${eKlasse(B.klasse)}</div>
     ${energieSkala(B.eEnd, S.energie.art, K.vergleich)}${eKlHinweis()}`;
 }
+// Abschnitt 6 im Ausdruck (nur wenn im Tab „8 Energieausweis“ eine Gebäudeart gewählt ist)
+function energieBlattHtml() {
+  const E = S.energie;
+  if (!E.art) return '';
+  const K = energieK(), V = K.verbrauch, B = K.bedarf, N = S.normwerte;
+  const tr = N.traeger.find(t => t.id === E.traegerId);
+  const stTxt = n => { const [c, t] = nwStatus(n); return `<span class="${c}">${t}</span>`; };
+  const nwZ = (t, n, d, e) => `<tr><td>${t}</td><td class="z">${n && ok(num(n.wert)) ? W(num(n.wert), d) : '–'}</td><td>${e}</td><td>${esc((n && n.quelle) || '–')}</td><td>${stTxt(n)}</td></tr>`;
+  const grund = `<div class="block"><table><thead><tr><th>Grunddaten</th><th class="z">Wert</th><th>Einheit</th><th>Quelle</th><th>Status</th></tr></thead><tbody>
+    <tr><td>Gebäudeart</td><td class="z">${E.art === 'wohn' ? 'Wohngebäude' : 'Nichtwohngebäude'}</td><td></td><td></td><td></td></tr>
+    <tr><td>${E.art === 'wohn' ? 'Gebäudenutzfläche A<sub>N</sub>' : 'Bezugsfläche (Nettogrundfläche)'}</td><td class="z">${ok(K.A) ? W(K.A, 2) : '–'}</td><td>m²</td><td>${esc(E.flaecheQuelle || '–')}</td><td></td></tr>
+    ${tr ? nwZ(`Primärenergiefaktor f<sub>p</sub> (${esc(tr.name || '?')})`, tr.fp, 2, '–') : '<tr><td>Energieträger</td><td colspan="4"><span class="no">nicht gewählt</span></td></tr>'}</tbody></table></div>`;
+  const per = E.perioden.map((p, i) => { const R = V.perioden[i]; const d = x => (x ? x.split('-').reverse().join('.') : '–');
+    return `<tr><td>${i + 1}</td><td>${d(p.von)} – ${d(p.bis)}</td><td class="z">${ok(num(p.kwh)) ? W(num(p.kwh), 0) : '–'}</td><td class="z">${ok(num(p.ww)) ? W(num(p.ww), 0) : '–'}</td><td class="z">${ok(num(p.kf)) ? W(num(p.kf), 2) : '–'}</td><td>${esc(p.kfQuelle || '–')}</td><td class="z">${ok(R.bereinigt) ? W(R.bereinigt, 0) : '–'}</td></tr>`; }).join('');
+  const fehl = (f, was) => `<p class="no" style="font-size:8pt">${was} unvollständig: ${esc(f.map(x => x.text).join('; '))}</p>`;
+  const kw = (t, x) => `<div>${t}<b>${ok(x) ? W(x, 1) + ' kWh/(m²·a)' : '–'}</b></div>`;
+  const verbrauch = `<h3 class="rw-raum">Verbrauchskennwert</h3>
+    <div class="block"><table><thead><tr><th>#</th><th>Abrechnungszeitraum</th><th class="z">Verbrauch Hzg. + WW in kWh</th><th class="z">davon WW in kWh</th><th class="z">Klimafaktor</th><th>Quelle Klimafaktor</th><th class="z">bereinigt in kWh</th></tr></thead><tbody>${per}</tbody></table></div>
+    ${V.vollstaendig ? `<div class="ergebnis">${kw('Endenergie e<sub>End</sub>', V.eEnd)}${kw('Primärenergie e<sub>P</sub>', V.ePrim)}${ok(V.eStrom) ? kw('Strom', V.eStrom) : ''}${V.klasse ? `<div>Effizienzklasse<b>${esc(V.klasse)}</b></div>` : ''}</div>
+      ${energieSkala(V.eEnd, E.art, K.vergleich)}
+      <p style="font-size:7.8pt">e<sub>End</sub> = Σ (Heizanteil · Klimafaktor + Warmwasser) / (${V.n} Jahre · ${W(K.A, 2)} m²) = ${W(V.eEnd, 1)} kWh/(m²·a); e<sub>P</sub> = e<sub>End</sub> · f<sub>p</sub> = ${W(V.eEnd, 1)} · ${W(K.fp, 2)} = ${W(V.ePrim, 1)} kWh/(m²·a).${ok(K.vergleich) ? ` Vergleichswert ${W(K.vergleich, 0)} kWh/(m²·a) (${esc(E.vergleich.quelle || '–')}).` : ''}</p>` : fehl(V.fehlt, 'Verbrauchskennwert')}`;
+  const bedarf = `<h3 class="rw-raum">Bedarf – vereinfacht aus der Heizlast (Lernwert, kein Bedarfsausweis nach DIN V 18599)</h3>
+    <div class="block"><table><thead><tr><th>Eingabe</th><th class="z">Wert</th><th>Einheit</th><th>Quelle</th><th>Status</th></tr></thead><tbody>
+      ${nwZ('Gradtagzahl G<sub>t20/15</sub>', E.bedarf.gt, 0, 'Kd/a')}${nwZ('Anlagenaufwandszahl e<sub>g</sub>', E.bedarf.eg, 2, '–')}${nwZ('Warmwasserbedarf q<sub>w</sub>', E.bedarf.qww, 1, 'kWh/(m²·a)')}</tbody></table></div>
+    ${B.vollstaendig ? `<div class="ergebnis"><div>H<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub><b>${W(B.Qh, 0)} kWh/a</b></div>${kw('Endenergie', B.eEnd)}${kw('Primärenergie', B.ePrim)}${B.klasse ? `<div>Effizienzklasse<b>${esc(B.klasse)}</b></div>` : ''}</div>
+      ${energieSkala(B.eEnd, E.art, K.vergleich)}
+      <p style="font-size:7.8pt">H = Φ<sub>HL,Geb</sub> / (20 °C − θ<sub>e</sub>) = ${W(G.geb.phiHL, 0)} W / ${W(20 - energieG().te, 1)} K = ${W(B.H, 0)} W/K; Q<sub>h</sub> = H · G<sub>t</sub> · 24 h / 1000 = ${W(B.Qh, 0)} kWh/a; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub> = ${W(B.qh, 1)} · ${W(num(E.bedarf.eg.wert), 2)} + ${W(num(E.bedarf.qww.wert), 1)} = ${W(B.eEnd, 1)} kWh/(m²·a). Ohne solare und innere Gewinne.</p>` : fehl(B.fehlt, 'Bedarf')}`;
+  const kl = E.art === 'wohn' ? `<p style="font-size:7.8pt">Effizienzklassen: ${esc(ENERGIEKLASSEN_QUELLE.text)}${ENERGIEKLASSEN_QUELLE.geprueft ? '' : ' – noch gegen den Gesetzestext zu prüfen'}.</p>` : '';
+  return `<h2><span class="nr">6</span>Energiekennwerte (Lern- und Vorplanungswerkzeug, kein Energieausweis)</h2>
+    ${grund}${verbrauch}${bedarf}${kl}
+    <p style="font-size:7.8pt;color:#5b6470">Kein amtlicher Energieausweis: Ausstellen dürfen nur Berechtigte. Ab 2027 ändert das GModG Form und Inhalt des Energieausweises.</p>`;
+}
 // Live-Aktualisierung im Tab „8 Energieausweis“ (ohne Neuaufbau, damit der Cursor im Feld bleibt)
 function aktualisiereEnergie() {
   const K = energieK(), o = k => document.querySelector(`[data-o="${k}"]`);
@@ -2114,7 +2148,8 @@ function blattHtml() {
   <h2><span class="nr">5</span>Nachweis</h2>
   <div class="block"><table><thead><tr><th>Nachweis</th><th class="z">E<sub>d</sub> in kW</th><th class="z">R<sub>d</sub> in kW</th><th class="z">η = E<sub>d</sub> / R<sub>d</sub></th><th>erfüllt (η ≤ 1,0)</th></tr></thead>
   <tbody><tr><td>Wärmeerzeuger bei θ<sub>e</sub>: ${G.geb && G.geb.ts ? 'Φ<sub>HL,Geb</sub>' : 'Σ Φ<sub>HL</sub>'} ≤ Φ<sub>WE</sub></td><td class="z">${G.geb ? W(G.geb.phiHL / 1000, 2) : '–'}</td><td class="z">${ok(num(P.phiWE)) ? W(num(P.phiWE), 2) : '–'}</td><td class="z">${nw ? W(nw.eta, 3) : '–'}</td><td>${nw ? (nw.erfuellt ? '<span class="ok">ja</span>' : '<span class="no">nein</span>') : '–'}</td></tr></tbody></table></div>
-  <h2><span class="nr">6</span>Quellen und geprüfte Normwerte</h2>
+  ${energieBlattHtml()}
+  <h2><span class="nr">${S.energie.art ? 7 : 6}</span>Quellen und geprüfte Normwerte</h2>
   <ul>${quellen.join('')}</ul>
   <p><b>Normwerte:</b> Alle in der Rechnung verwendeten Normwerte stehen mit Quelle und Prüfstatus in Abschnitt 1 (Randbedingungen). Einträge der Normwert-Tabelle, die kein Raum verwendet, werden nicht gedruckt.</p>
   <p><b>Bauteile:</b></p><ul>${btQ || '<li>–</li>'}</ul>
