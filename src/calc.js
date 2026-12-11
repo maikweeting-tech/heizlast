@@ -191,7 +191,7 @@ function leererRaum() {
     rhModus: '', phiRH: '', fRH: '', fRHQuelle: ''
   };
 }
-// ── Räume direkt bearbeiten (Tab „6 Räume“) ──────────────────────────────
+// ── Räume direkt bearbeiten (Tab „Räume“) ──────────────────────────────
 // true, sobald im Raum etwas eingetragen ist (IDs und Standardmodi zählen nicht)
 function raumHatEingaben(r) {
   if (!r) return false;
@@ -266,13 +266,13 @@ function rechneRaum(raum, P) {
   const ts = vf === 'dints2020';
   const din = vf === 'din2003' || ts;   // Transmissionsregeln (U, U_equiv) gleich
   const din03 = vf === 'din2003';       // Lüftung nach Laasch
-  p.bed(VERFAHREN[vf], 'projekt.verfahren', 'Rechenverfahren im Tab „1 Projekt“ wählen');
+  p.bed(VERFAHREN[vf], 'projekt.verfahren', 'Rechenverfahren im Tab „Projekt“ wählen');
   p.bed(nameOd(raum.nr, ''), 'raum.nr', 'Nr. fehlt');
   p.bed(nameOd(raum.name, ''), 'raum.name', 'Raumname fehlt');
 
   // Standort
   const st = NWt.standorte.find(s => s.id === P.projekt.standortId);
-  p.bed(st, 'projekt.standortId', 'Standort im Tab „1 Projekt“ wählen');
+  p.bed(st, 'projekt.standortId', 'Standort im Tab „Projekt“ wählen');
   const stn = st ? `Standort „${nameOd(st.name, '?')}“` : 'Standort';
   const te = st ? p.nw(st.te, `nw.st.${st.id}.te`, `θ_e (${stn})`) : NaN;
 

@@ -23,7 +23,8 @@ const teile = {
   '/*VENDOR*/': js(lies('vendor/xlsx.mini.min.js')) + '\n' + js(lies('vendor/html2canvas.min.js')),
   '/*WS*/': wsJs,
   '/*CALC*/': js(lies('src/calc.js')) + '\n' + js(lies('src/begriffe.js')) + '\n' + js(lies('src/schnitt.js').replace(/^'use strict';$/m, '')),
-  '/*APP*/': js(lies('src/app.js'))
+  // Beispielprojekt für die Startseite (Prüfrechnung wbs-Musterbeispiel)
+  '/*APP*/': 'const BEISPIEL_WBS = ' + JSON.stringify(JSON.parse(lies('pruefung/referenz_wbs_efh.json'))).replace(/<\/script/gi, '<\\/script') + ';\n' + js(lies('src/app.js'))
 };
 for (const [k, v] of Object.entries(teile)) { if (!html.includes(k)) throw new Error('Marke fehlt: ' + k); html = html.replace(k, () => v); }
 fs.writeFileSync(path.join(__dirname, 'index.html'), html);

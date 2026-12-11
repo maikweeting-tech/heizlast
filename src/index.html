@@ -19,21 +19,32 @@
       <div id="titel">Heizlast-Rechner</div>
       <div class="topbar-sub">Raumweise Norm-Heizlast · DIN EN 12831-1 mit DIN/TS 12831-1</div>
     </div>
+    <button class="ansicht-knopf" id="ansicht-knopf" type="button" title="Ansicht umschalten: Einsteiger blendet Formeln und Fachdetails aus"></button>
   </div>
   <nav class="tabs" role="tablist" id="tabs">
-    <button role="tab" data-tab="projekt" aria-selected="true">1 Projekt</button>
-    <button role="tab" data-tab="waerme" aria-selected="false">2 Wärmeschutz</button>
-    <button role="tab" data-tab="glaser" aria-selected="false">3 Glaser</button>
-    <button role="tab" data-tab="bauteile" aria-selected="false">4 Bauteile <span class="zaehler" id="z-bauteile">0</span></button>
-    <button role="tab" data-tab="normwerte" aria-selected="false">5 Normwerte</button>
-    <button role="tab" data-tab="raum" aria-selected="false">6 Räume <span class="zaehler" id="z-raeume">0</span></button>
-    <button role="tab" data-tab="tabelle" aria-selected="false">7 Ergebnis</button>
-    <button role="tab" data-tab="energie" aria-selected="false">8 Energieausweis</button>
-    <button role="tab" data-tab="vorzeige" aria-selected="false">9 Ausdruck</button>
+    <button role="tab" data-tab="start" aria-selected="true">Start</button>
+    <span class="tab-gruppe">Eingabe</span>
+    <button role="tab" data-tab="projekt" aria-selected="false">Projekt</button>
+    <button role="tab" data-tab="normwerte" aria-selected="false">Normwerte</button>
+    <button role="tab" data-tab="bauteile" aria-selected="false">Bauteile <span class="zaehler" id="z-bauteile">0</span></button>
+    <button role="tab" data-tab="raum" aria-selected="false">Räume <span class="zaehler" id="z-raeume">0</span></button>
+    <span class="tab-gruppe">Werkzeuge</span>
+    <button role="tab" data-tab="waerme" aria-selected="false">Wärmeschutz</button>
+    <button role="tab" data-tab="glaser" aria-selected="false">Glaser</button>
+    <span class="tab-gruppe">Auswertung</span>
+    <button role="tab" data-tab="tabelle" aria-selected="false">Ergebnis</button>
+    <button role="tab" data-tab="energie" aria-selected="false">Energieausweis</button>
+    <button role="tab" data-tab="vorzeige" aria-selected="false">Ausdruck</button>
   </nav>
+  <div class="tabwahl" id="tabwahl">
+    <button class="tw-pfeil" data-schritt="-1" aria-label="vorheriger Bereich">‹</button>
+    <select id="tabwahl-sel" aria-label="Bereich wählen"></select>
+    <button class="tw-pfeil" data-schritt="1" aria-label="nächster Bereich">›</button>
+  </div>
 </header>
 <main>
-  <section id="tab-projekt"></section>
+  <section id="tab-start"></section>
+  <section id="tab-projekt" hidden></section>
   <section id="tab-waerme" hidden></section>
   <section id="tab-glaser" hidden></section>
   <section id="tab-bauteile" hidden></section>

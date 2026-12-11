@@ -5,9 +5,9 @@ const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']
 const SPEICHER = 'fh21.heizlast.v1';
 const BAUTEILARTEN = ['Außenwand', 'Fenster', 'Außentür', 'Dach', 'Oberste Geschossdecke', 'Decke', 'Bodenplatte', 'Kellerdecke', 'Innenwand', 'Innentür', 'Sonstiges'];
 const AUSRICHTUNG = ['', 'N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW', 'horizontal'];
-let S, tab = 'projekt', G = null, RE = null;
+let S, tab = 'start', G = null, RE = null;
 const offen = new Set();
-let vzAuf = false;   // Raumauswahl im Tab „9 Ausdruck“ nach dem Anklicken offen lassen
+let vzAuf = false;   // Raumauswahl im Tab „Ausdruck“ nach dem Anklicken offen lassen
 
 function toast(msg) {
   const t = $('toast'); t.textContent = msg; t.classList.add('zeigen');
@@ -31,7 +31,7 @@ function ergaenze(z) {
   z.normwerte = Object.assign(L.normwerte, z.normwerte || {});
   z.bauteile = z.bauteile || []; z.raeume = z.raeume || [];
   z.gebaeude = Object.assign({ geschosse: [], dach: '' }, z.gebaeude || {});
-  // Altdateien: Formular-Entwurf als Raum übernehmen (Tab „6 Räume“ bearbeitet die Räume direkt)
+  // Altdateien: Formular-Entwurf als Raum übernehmen (Tab „Räume“ bearbeitet die Räume direkt)
   if ('entwurf' in z || 'entwurfVon' in z) {
     if (entwurfUebernehmen(z).angehaengt) setTimeout(() => toast('Ein nicht übernommener Raum aus der Datei wurde an die Raumliste angehängt.'), 0);
   }
@@ -89,7 +89,7 @@ function zeigeTab(t) {
   render();
   window.scrollTo(0, 0);
 }
-// gewählter Raum im Tab „6 Räume“ und sein Rechenergebnis
+// gewählter Raum im Tab „Räume“ und sein Rechenergebnis
 const gewaehlt = () => S.raeume.find(r => r.id === S.raumAuswahl) || null;
 function rechne() {
   G = rechneGebaeude(S);
@@ -100,8 +100,9 @@ function render() {
   rechne();
   zeigeTabStatus();
   if (tab === 'waerme') { rWaerme(); $('z-bauteile').textContent = S.bauteile.length; $('z-raeume').textContent = S.raeume.length; return; }
-  const f = { projekt: rProjekt, glaser: rGlaser, energie: rEnergie, bauteile: rBauteile, normwerte: rNormwerte, raum: rRaum, tabelle: rTabelle, vorzeige: rVorzeige }[tab];
-  $('tab-' + tab).innerHTML = f();
+  const f = { start: rStart, projekt: rProjekt, glaser: rGlaser, energie: rEnergie, bauteile: rBauteile, normwerte: rNormwerte, raum: rRaum, tabelle: rTabelle, vorzeige: rVorzeige }[tab];
+  const kopf = tab === 'start' ? '' : `<div class="fb-rahmen no-print" id="fb">${fehltBoxInhalt(tab)}</div>`;
+  $('tab-' + tab).innerHTML = kopf + f() + navFuss(tab);
   $('z-bauteile').textContent = S.bauteile.length; $('z-raeume').textContent = S.raeume.length;
   markiere();
   if (tab === 'vorzeige') druckstil();
@@ -112,7 +113,7 @@ function rProjekt() {
   const st = S.normwerte.standorte.find(s => s.id === S.projekt.standortId);
   const opts = [['', '— Standort wählen —']].concat(S.normwerte.standorte.map(s => [s.id, s.name || '(Standort ohne Namen)']));
   const vfWahl = ['dints2020', 'din2003', 'excel'].map(k => { const v = VERFAHREN[k]; return `<label style="align-items:flex-start"><input type="radio" name="verfahren" data-b="optionen.verfahren" data-r="1" value="${k}" ${S.optionen.verfahren === k ? 'checked' : ''} style="margin-top:3px">
-      <span><b>${esc(v.titel)}</b><br><span class="klein">${idx(esc(v.text))}</span><br><span class="hinweis klein">Quelle: ${esc(v.quelle)}</span></span></label>`; }).join('');
+      <span><b>${esc(v.titel)}</b>${k === 'dints2020' ? ' <span class="status ok einst">aktueller Normstand – für neue Projekte</span>' : ''}<span class="profi"><br><span class="klein">${idx(esc(v.text))}</span><br><span class="hinweis klein">Quelle: ${esc(v.quelle)}</span></span></span></label>`; }).join('');
   return `
   <div class="karte"><h2>Titelblock</h2>
     <div class="reihe drei">${feld('Projekt', 'projekt.projekt', '', '', 't')}${feld('Bauvorhaben', 'projekt.bauvorhaben', '', '', 't')}${feld('Bearbeiter', 'projekt.bearbeiter', '', '', 't')}</div>
@@ -124,23 +125,24 @@ function rProjekt() {
     ${st ? `<div class="tabwrap"><table class="tab"><tr><th>Größe</th><th class="zahl">Wert</th><th>Quelle</th><th>Status</th></tr>
       <tr><td>Norm-Außentemperatur θ<sub>e</sub> ${info('theta_e')}</td><td class="zahl">${nwText(st.te, 1, '°C')}</td><td>${esc(st.te.quelle)}</td><td>${badge(st.te)}</td></tr>
       <tr><td>Jahresmittel der Außentemperatur θ<sub>m,e</sub> ${info('theta_me')}</td><td class="zahl">${nwText(st.tme, 1, '°C')}</td><td>${esc(st.tme.quelle)}</td><td>${badge(st.tme)}</td></tr></table></div>`
-      : '<p class="hinweis">Standorte legst du im Tab „5 Normwerte“ an.</p>'}
+      : '<p class="hinweis">Noch kein Standort gewählt: aus der Liste wählen oder neu anlegen.</p>'}
+    <button type="button" class="btn btn-klein" style="margin-top:8px" data-a="nw-dialog" data-art="standorte">+ neuen Standort anlegen</button>
   </div>
   ${gebaeudeKarte()}
   <div class="karte"><h2>Wärmeerzeuger (für den Nachweis)</h2>
     <div class="reihe">${feld('Leistung des Wärmeerzeugers Φ<sub>WE</sub> ' + info('PhiWE'), 'projekt.phiWE', 'projekt.phiWE', 'kW', 'z')}<div><span class="hinweis klein">Nachweis ${info('eta_nw')}</span><span class="ausgabe" data-o="nachweis">${nachweisText()}</span></div></div>
   </div>
   <div class="karte"><h2>Rechenverfahren ${info('variante')}</h2>
-    <p class="hinweis">Nach welchem Rechenweg die App rechnet. Ohne Auswahl gibt es kein Ergebnis. Der Testfall Kita (18,29 kW) gilt für den Excel-Ansatz.</p>
+    <p class="hinweis">Nach welchem Rechenweg die App rechnet. Ohne Auswahl gibt es kein Ergebnis.<span class="profi"> Der Testfall Kita (18,29 kW) gilt für den Excel-Ansatz.</span></p>
     <div class="radio" style="flex-direction:column;gap:12px;padding:6px;border-radius:8px" data-pf="projekt.verfahren">${vfWahl}</div>
-    <div class="hinweisbox">${idx(esc(HINWEIS_2017))}</div>
+    <div class="hinweisbox profi">${idx(esc(HINWEIS_2017))}</div>
   </div>
-  <div class="karte"><h2>Regelwerk und Ausgabestand</h2>
+  <div class="karte profi"><h2>Regelwerk und Ausgabestand</h2>
     <div class="tabwrap"><table class="tab"><tr><th>Norm</th><th>Status</th><th>Prüfung (online)</th></tr>
     ${NORMSTAND.map(n => `<tr><td><b>${esc(n.norm)}</b></td><td><span class="status ${normBadge(n)[0]}">${normBadge(n)[1]}</span></td><td class="klein">${esc(n.text)}</td></tr>`).join('')}
     </table></div>
   </div>
-  <div class="karte"><h2>Hinterlegte Formeln</h2>
+  <div class="karte profi"><h2>Hinterlegte Formeln</h2>
     <div class="formel">${formeln(S.optionen.verfahren).map(f => idx(esc(f.f)) + '   [' + esc(f.e) + ']').join('\n')}</div>
     ${S.optionen.verfahren ? '' : '<p class="hinweis klein">Die verfahrensabhängigen Formeln erscheinen, sobald ein Rechenverfahren gewählt ist.</p>'}
     <details class="auf" style="margin-top:10px"><summary>Einheitenkontrolle je Rechenschritt</summary>
@@ -149,7 +151,7 @@ function rProjekt() {
       </table></div><p class="hinweis klein">ρ·c<sub>p</sub> in Wh/(m³·K) mal V̇ in m³/h mal Δθ in K ergibt W.</p>
     </details>
   </div>
-  <div class="karte"><h2>Begriffe und Formelzeichen</h2>
+  <div class="karte profi"><h2>Begriffe und Formelzeichen</h2>
     <details class="auf"><summary>Alle Begriffe anzeigen (${Object.keys(BEGRIFFE).length})</summary>${glossarHtml()}</details>
   </div>
   <div class="karte"><h2>Daten</h2>
@@ -203,7 +205,7 @@ function gebaeudeKarte() {
       <td><button class="btn-icon" data-a="gs-weg" data-id="${g.id}" title="Geschoss entfernen">×</button></td></tr>`;
   }).join('');
   return `<div class="karte"><h2>Gebäudeschnitt ${info('schnitt')}</h2>
-    <p class="hinweis">Geschosse von oben nach unten. Die Skizze zeigt, welche Bauteile aus dem Katalog an welcher Stelle liegen – rot = noch kein Bauteil benannt. Erscheint auf Seite 1 des Ausdrucks. Die Lage eines Bauteils kannst du im Tab „4 Bauteile“ ändern.</p>
+    <p class="hinweis">Geschosse von oben nach unten. Die Skizze zeigt, welche Bauteile aus dem Katalog an welcher Stelle liegen – rot = noch kein Bauteil benannt. Erscheint auf Seite 1 des Ausdrucks. Die Lage eines Bauteils kannst du im Tab „Bauteile“ ändern.</p>
     ${gs.length ? `<div class="tabwrap"><table class="tab gs-tab">${z}</table></div>` : '<p class="hinweis klein">Noch keine Geschosse.</p>'}
     <div class="knoepfe" style="margin:8px 0 12px">
       <button class="btn btn-klein" data-a="gs-oben">+ Geschoss oben</button>
@@ -286,10 +288,10 @@ function rBauteile() {
 // Schichtaufbau eines Bauteils aus der Wärmeschutz-App (innen → außen)
 function aufbauHtml(b) {
   const sch = b.schichten || [];
-  if (!sch.length && (b.art === 'Fenster' || b.art === 'Außentür')) return '<span class="klein hinweis">Kein Schichtaufbau: U_w bzw. U_D aus der genannten Quelle. Ändern: im Tab „2 Wärmeschutz“ unter „Fenster oder Außentür übergeben“ mit demselben Namen neu übergeben.</span>';
+  if (!sch.length && (b.art === 'Fenster' || b.art === 'Außentür')) return '<span class="klein hinweis">Kein Schichtaufbau: U_w bzw. U_D aus der genannten Quelle. Ändern: im Tab „Wärmeschutz“ unter „Fenster oder Außentür übergeben“ mit demselben Namen neu übergeben.</span>';
   const knopf = b.wsZustand
-    ? `<button class="btn btn-klein no-print" data-a="ws-bearbeiten" data-id="${b.id}" title="Aufbau mit allen Randbedingungen in den Tab „2 Wärmeschutz“ laden">Im Wärmeschutz bearbeiten</button>`
-    : '<span class="klein hinweis no-print">Bearbeiten nicht möglich (Eingaben nicht gespeichert) – im Tab „2 Wärmeschutz“ neu eingeben und unter demselben Namen übergeben.</span>';
+    ? `<button class="btn btn-klein no-print" data-a="ws-bearbeiten" data-id="${b.id}" title="Aufbau mit allen Randbedingungen in den Tab „Wärmeschutz“ laden">Im Wärmeschutz bearbeiten</button>`
+    : '<span class="klein hinweis no-print">Bearbeiten nicht möglich (Eingaben nicht gespeichert) – im Tab „Wärmeschutz“ neu eingeben und unter demselben Namen übergeben.</span>';
   if (!sch.length) return `<span class="klein hinweis">Aufbau nicht gespeichert (vor dem 22.11.2026 übernommen).</span> ${knopf}`;
   return aufbauTabelle(b, sch) + `<div class="aufbau-knopf">${knopf}</div>`;
 }
@@ -305,9 +307,9 @@ function rGlaser() {
   const v = (x, d) => (ok(num(x)) ? W(num(x), d) : '–');
   const karten = ws.map(b => {
     const gl = b.nachweis && b.nachweis.glaser;
-    const knopf = b.wsZustand ? `<button class="btn btn-klein" data-a="ws-glaser" data-id="${b.id}">Glaser-Diagramm im Tab „2 Wärmeschutz“ öffnen</button>` : '';
+    const knopf = b.wsZustand ? `<button class="btn btn-klein" data-a="ws-glaser" data-id="${b.id}">Glaser-Diagramm im Tab „Wärmeschutz“ öffnen</button>` : '';
     if (!gl) return `<div class="karte"><h2>${esc(b.name || '(ohne Namen)')}</h2>
-      <p class="hinweis">${b.herkunft === 'waermeschutz' ? 'Kein Glaser-Ergebnis übergeben – Bauteil im Tab „2 Wärmeschutz“ berechnen und neu übergeben.' : 'Manuell angelegtes Bauteil ohne Schichtaufbau – kein Glaser-Nachweis.'}</p>${knopf}</div>`;
+      <p class="hinweis">${b.herkunft === 'waermeschutz' ? 'Kein Glaser-Ergebnis übergeben – Bauteil im Tab „Wärmeschutz“ berechnen und neu übergeben.' : 'Manuell angelegtes Bauteil ohne Schichtaufbau – kein Glaser-Nachweis.'}</p>${knopf}</div>`;
     const status = gl.muFehlt ? `<span class="status no">μ fehlt: ${esc(gl.muFehlt.join(', '))}</span>`
       : !gl.tauwasser ? '<span class="status ok">kein Tauwasser</span>'
       : `<span class="status ${gl.ok ? 'ok' : 'no'}">Tauwasser ${gl.ok ? 'zulässig' : 'NICHT zulässig'}</span>`;
@@ -330,9 +332,9 @@ function rGlaser() {
       <div class="knoepfe" style="margin-top:8px">${knopf}</div></div>`;
   }).join('');
   return `<div class="karte"><h2>Tauwasser im Bauteil – Glaser-Verfahren (DIN 4108-3)</h2>
-    <p class="hinweis">Ergebnisse der Bauteile, die aus dem Tab „2 Wärmeschutz“ übergeben wurden. Randbedingungen nach DIN 4108-3 (Tauperiode innen 20 °C / 50 %, außen −5 °C / 80 %, je 90 Tage) – Rechnung, Temperatur- und Dampfdruckverlauf sowie das Glaser-Diagramm stehen im Tab „2 Wärmeschutz“.
+    <p class="hinweis">Ergebnisse der Bauteile, die aus dem Tab „Wärmeschutz“ übergeben wurden. Randbedingungen nach DIN 4108-3 (Tauperiode innen 20 °C / 50 %, außen −5 °C / 80 %, je 90 Tage) – Rechnung, Temperatur- und Dampfdruckverlauf sowie das Glaser-Diagramm stehen im Tab „Wärmeschutz“.
     Zulässig, wenn M<sub>c</sub> ≤ M<sub>ev</sub> und M<sub>c</sub> ≤ 1,0 kg/m² (0,5 kg/m² an nicht kapillar wasseraufnahmefähigen Schichten).</p>
-    ${ws.length ? '' : '<p class="hinweis">Noch keine Bauteile. Im Tab „2 Wärmeschutz“ berechnen und an die Heizlast-App übergeben.</p>'}</div>${karten}`;
+    ${ws.length ? '' : '<p class="hinweis">Noch keine Bauteile. Im Tab „Wärmeschutz“ berechnen und an die Heizlast-App übergeben.</p>'}</div>${karten}`;
 }
 // ── 8 Energieausweis: Verbrauchskennwert und vereinfachter Bedarf ──────────
 // Heizlast-Ergebnis und Norm-Außentemperatur für den vereinfachten Bedarf
@@ -420,7 +422,7 @@ function beschreibungHtml(t) {
   if (!txt) return '<p><i>Keine Kurzbeschreibung eingetragen.</i></p>';
   return txt.split(/\n\s*\n/).map(a => `<p>${idx(esc(a.trim())).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>')}</p>`).join('');
 }
-// Abschnitt 6 im Ausdruck (nur wenn im Tab „8 Energieausweis“ eine Gebäudeart gewählt ist)
+// Abschnitt 6 im Ausdruck (nur wenn im Tab „Energieausweis“ eine Gebäudeart gewählt ist)
 function energieBlattHtml() {
   const E = S.energie;
   if (!E.art) return '';
@@ -454,7 +456,7 @@ function energieBlattHtml() {
     ${grund}${verbrauch}${bedarf}${kl}
     <p style="font-size:7.8pt;color:#5b6470">Kein amtlicher Energieausweis: Ausstellen dürfen nur Berechtigte. Ab 2027 ändert das GModG Form und Inhalt des Energieausweises.</p>`;
 }
-// Live-Aktualisierung im Tab „8 Energieausweis“ (ohne Neuaufbau, damit der Cursor im Feld bleibt)
+// Live-Aktualisierung im Tab „Energieausweis“ (ohne Neuaufbau, damit der Cursor im Feld bleibt)
 function aktualisiereEnergie() {
   const K = energieK(), o = k => document.querySelector(`[data-o="${k}"]`);
   const set = (k, h) => { const el = o(k); if (el) el.innerHTML = h; };
@@ -470,7 +472,7 @@ function bauteilNachweiseHtml() {
   const ja = (okk, t) => `<span class="${okk ? 'ok' : 'no'}">${okk ? '✓' : '✗'} ${t}</span>`;
   const zeilen = ws.map(b => {
     const n = b.nachweis;
-    if (!n) return `<tr><td>${esc(b.name)}</td><td colspan="4"><i>Nachweise nicht übergeben – Bauteil im Tab „2 Wärmeschutz“ berechnen und neu übergeben.</i></td></tr>`;
+    if (!n) return `<tr><td>${esc(b.name)}</td><td colspan="4"><i>Nachweise nicht übergeben – Bauteil im Tab „Wärmeschutz“ berechnen und neu übergeben.</i></td></tr>`;
     const m = n.min, g = n.gmodg, s = n.schimmel, gl = n.glaser;
     const minT = m ? `R = ${v(m.Rvorh, 2)} ≥ R<sub>min</sub> = ${v(m.rmin, 2)}<br>${ja(m.ok, m.ok ? 'erfüllt' : 'nicht erfüllt')}${m.geprueft ? '' : '<br><span class="no">R<sub>min</sub> ungeprüft</span>'}` : '–';
     const gT = !g ? '–' : g.fall === 'nwg' ? `${g.faktor === 0.5 ? `U · 0,5 = ${v(g.Ur, 2)} · 0,5 = ${v(g.Uw, 3)}` : `U = ${v(g.Ur, 2)}`} ≤ Ū<sub>max</sub> = ${v(g.umax, 2)}<br><span style="font-size:7pt">§ 19, Anl. 3 Nr. ${esc(g.nr)}, Zone ${esc(g.zone)}</span><br>${ja(g.ok, g.ok ? 'eingehalten' : 'überschritten')}`
@@ -484,7 +486,7 @@ function bauteilNachweiseHtml() {
     const rb = n.rb ? `<div class="aufbau-kurz">θ<sub>i</sub> ${v(n.rb.ti, 1)} °C / θ<sub>e</sub> ${v(n.rb.te, 1)} °C${m && m.din ? ` · DIN 4108-2:${esc(m.din)}` : ''}${n.rb.aussenseite ? ` · außen: ${esc(AS[n.rb.aussenseite] || n.rb.aussenseite)}${ok(n.rb.rse) ? ` (R<sub>se</sub> ${v(n.rb.rse, 2)})` : ''}` : ''}</div>` : '';
     return `<tr><td>${esc(b.name)}${rb}</td><td>${minT}</td><td>${gT}</td><td>${sT}</td><td>${glT}</td></tr>`;
   }).join('');
-  return `<h3 class="rw-raum">Wärmeschutznachweise der Bauteile (aus Tab „2 Wärmeschutz“)</h3>
+  return `<h3 class="rw-raum">Wärmeschutznachweise der Bauteile (aus Tab „Wärmeschutz“)</h3>
   <table class="nachweise"><thead><tr><th>Bauteil</th><th>Mindestwärmeschutz DIN 4108-2<br>R in m²K/W</th><th>GModG<br>U in W/(m²·K)</th><th>Schimmel (Fläche)</th><th>Tauwasser Glaser DIN 4108-3</th></tr></thead><tbody>${zeilen}</tbody></table>
   ${ws.some(b => b.nachweis && b.nachweis.gmodg && b.nachweis.gmodg.fall === 'nwg') ? `<p style="font-size:7.8pt">GModG Nichtwohngebäude (§ 19 mit Anlage 3): Der Höchstwert gilt für den flächengewichteten Mittelwert Ū der opaken Außenbauteile je Temperaturzone (≥ 19 °C: 0,28; 12 bis < 19 °C: 0,50 W/(m²·K)); Bauteile gegen Erdreich oder unbeheizte Räume zählen mit dem Faktor 0,5. Hält jedes Bauteil den Höchstwert ein, ist auch der Mittelwert eingehalten.</p>` : ''}
   <p style="font-size:7.8pt;color:#5b6470">Ausführliche Rechnung (Temperaturverlauf, Glaser-Diagramm) im Ausdruck der Wärmeschutz-App. Schimmelnachweis für die ungestörte Fläche (θ<sub>i</sub> 20 °C, φ<sub>i</sub> 50 %, θ<sub>e</sub> −5 °C).</p>`;
@@ -547,7 +549,7 @@ function raumSummeHtml() {
     <div>Φ<sub>HL,Geb</sub> <b>${g ? W(g.phiHL / 1000, 2) + ' kW' : '–'}</b></div>
     <div class="hinweis klein">${n} von ${S.raeume.length} Räumen vollständig</div>`;
 }
-// linke Spalte im Tab „6 Räume“; auf schmalen Bildschirmen statt der Liste eine Auswahl
+// linke Spalte im Tab „Räume“; auf schmalen Bildschirmen statt der Liste eine Auswahl
 function raumListeHtml() {
   const zeilen = S.raeume.map((r, i) => {
     const R = G.raeume[i];
@@ -597,7 +599,8 @@ function raumFormHtml(r) {
   return `<div class="karte"><div class="raum-kopf"><h2>Raum <span data-o="rkopf">${esc(raumListenName(r))}</span></h2>
       <div class="knoepfe"><button class="btn btn-klein" data-a="raum-dup">Duplizieren</button><button class="btn btn-klein" data-a="raum-weg">Löschen</button></div></div>
     <div class="reihe vier">${feld('Nr.', e + '.nr', 'raum.nr', '', 't')}${feld('Raumname', e + '.name', 'raum.name', '', 't')}${feld('Geschoss', e + '.geschoss', '', '', 't')}
-      <label class="feld">Raumart ${info('raumart')} → θ<sub>int</sub> ${info('theta_int')}${sel(e + '.raumartId', 'raum.raumartId', raOpts)}</label></div>
+      <div><label class="feld">Raumart ${info('raumart')} → θ<sub>int</sub> ${info('theta_int')}${sel(e + '.raumartId', 'raum.raumartId', raOpts)}</label>
+        <button type="button" class="fb-link klein" data-a="nw-dialog" data-art="raumarten" data-raum="${r.id}">+ neue Raumart anlegen</button></div></div>
     <div class="radio"><label><input type="radio" name="amodus" data-b="${e}.amodus" data-r="1" value="LB" ${r.amodus !== 'A' && r.amodus !== 'TF' ? 'checked' : ''}> Fläche aus Länge × Breite</label>
       <label><input type="radio" name="amodus" data-b="${e}.amodus" data-r="1" value="TF" ${r.amodus === 'TF' ? 'checked' : ''}> aus mehreren Teilflächen ${info('teilflaeche')}</label>
       <label><input type="radio" name="amodus" data-b="${e}.amodus" data-r="1" value="A" ${r.amodus === 'A' ? 'checked' : ''}> Fläche A direkt</label></div>
@@ -613,7 +616,7 @@ function raumFormHtml(r) {
     ${r.innenliegend && !r.flaechen.length ? '<p class="hinweis">Φ<sub>T</sub> = 0 W. Grenzt der Raum an Nachbarräume mit anderer Temperatur, an Erdreich oder an Unbeheiztes, den Haken entfernen und diese Flächen eintragen.</p>' : `<div class="tabwrap"><table class="tab"><tr><th>#</th><th>Bauteil ${info('Uc')}</th><th>Ausrichtung ${info('ausrichtung')}</th><th class="zahl">L × H ${info('LH')}<br>m</th><th class="zahl">A brutto ${info('Ab')}<br>m²</th><th class="zahl">Abzug Öffn. ${info('Az')}<br>m²</th><th class="zahl">A netto ${info('An')}<br>m²</th><th>angrenzend an ${info('angrenzend')}</th><th>θ<sub>u</sub> ${info('theta_u')} / θ<sub>j</sub> ${info('theta_j')} in °C · b<sub>u</sub> ${info('buTab')}${din ? ' · U<sub>equiv</sub> ' + info('Uequiv') : ''}</th><th class="zahl">Φ<sub>T</sub> ${info('PhiT')}<br>W</th><th></th></tr>
     ${fl || '<tr><td colspan="11" class="hinweis" data-pf="raum.flaechen">Noch keine Fläche.</td></tr>'}</table></div>
     <button class="btn btn-klein" style="margin-top:8px" data-a="fl-neu">+ Hüllfläche</button>`}
-    ${S.bauteile.length ? '' : '<p class="hinweis klein">Zuerst Bauteile im Tab „2 Wärmeschutz“ berechnen oder im Tab „4 Bauteile“ anlegen.</p>'}
+    ${S.bauteile.length ? '' : '<p class="hinweis klein">Zuerst Bauteile im Tab „Wärmeschutz“ berechnen oder im Tab „Bauteile“ anlegen.</p>'}
   </div>
   <div class="karte"><h2>Lüftung</h2>
     <div class="reihe drei">${feld('Zuluftvolumenstrom V̇<sub>su</sub> ' + info('Vsu'), lu + '.Vsu', 'raum.lu.Vsu', 'm³/h', 'z')}
@@ -668,7 +671,7 @@ function fehlHtml(R) {
 
 // ── 5 Raumtabelle ─────────────────────────────────────────────────────────
 function rTabelle() {
-  if (!S.raeume.length) return '<div class="karte"><h2>Ergebnis</h2><p class="hinweis">Noch keine Räume. Im Tab „6 Räume“ mit „+ Neuer Raum“ einen Raum anlegen.</p></div>';
+  if (!S.raeume.length) return '<div class="karte"><h2>Ergebnis</h2><p class="hinweis">Noch keine Räume. Im Tab „Räume“ mit „+ Neuer Raum“ einen Raum anlegen.</p></div>';
   const z = G.raeume.map((R, i) => {
     const r = S.raeume[i], o = offen.has(r.id), v = R.vollstaendig;
     return `<tr class="${v ? '' : 'unvoll'}"><td><button class="btn-icon" style="color:var(--text)" data-a="auf" data-id="${r.id}" aria-expanded="${o}" title="Rechenweg">${o ? '▾' : '▸'}</button></td>
@@ -684,7 +687,7 @@ function rTabelle() {
       <div class="haupt">Gebäudeheizlast ${G.geb && G.geb.ts ? 'Φ<sub>HL,Geb</sub>' : 'Σ Φ<sub>HL</sub>'} ${info('PhiGeb')}<b>${G.geb ? W(G.geb.phiHL / 1000, 2) + ' kW' : '–'}</b></div>
       <div>Nachweis Wärmeerzeuger ${info('eta_nw')}<b>${nw ? `η = ${W(nw.eta, 3)} ${nw.erfuellt ? '<span class="status ok">erfüllt</span>' : '<span class="status no">nicht erfüllt</span>'}` : `<span style="font-size:.85rem;font-weight:400">${esc(nachweisText())}</span>`}</b></div>
       <div>Räume<b>${nV} von ${S.raeume.length} vollständig</b></div></div>
-    <p class="hinweis klein">Rechenweg eines Raums über ▸ aufklappen. „Ändern“ öffnet den Raum im Tab „6 Räume“. Druckfertig im Tab „9 Ausdruck“.</p></div>`;
+    <p class="hinweis klein">Rechenweg eines Raums über ▸ aufklappen. „Ändern“ öffnet den Raum im Tab „Räume“. Druckfertig im Tab „Ausdruck“.</p></div>`;
   return `${kopf}${verlusteHtml()}<div class="karte"><h2>Raumtabelle</h2><div class="tabwrap"><table class="tab">
     <tr><th></th><th>Nr.</th><th>Raum</th><th class="zahl">A ${info('A')}<br>m²</th><th class="zahl">V ${info('Vi')}<br>m³</th><th class="zahl">θ<sub>int</sub> ${info('theta_int')}<br>°C</th><th class="zahl">Φ<sub>T</sub> ${info('PhiT')}<br>W</th><th class="zahl">Φ<sub>V</sub> ${info('PhiV')}<br>W</th><th class="zahl">Φ<sub>RH</sub> ${info('PhiRH')}<br>W</th><th class="zahl">Φ<sub>HL</sub> ${info('PhiHL')}<br>W</th><th class="zahl">φ ${info('phi')}<br>W/m²</th><th>Status</th><th></th></tr>
     ${z}
@@ -728,6 +731,198 @@ function zeigeTabStatus() {
     const w = st[b.dataset.tab] || '';
     s.className = 'tab-st ' + w; s.title = w === 'ok' ? 'fertig' : w === 'no' ? 'es fehlt noch etwas' : '';
   });
+  fuelleTabwahl(st);
+}
+// ── Navigation, Startseite, Fehlliste, Ansicht ───────────────────────────
+const TABS = [
+  { t: 'start', n: 'Start', g: '' },
+  { t: 'projekt', n: 'Projekt', g: 'Eingabe' }, { t: 'normwerte', n: 'Normwerte', g: 'Eingabe' },
+  { t: 'bauteile', n: 'Bauteile', g: 'Eingabe' }, { t: 'raum', n: 'Räume', g: 'Eingabe' },
+  { t: 'waerme', n: 'Wärmeschutz', g: 'Werkzeuge' }, { t: 'glaser', n: 'Glaser', g: 'Werkzeuge' },
+  { t: 'tabelle', n: 'Ergebnis', g: 'Auswertung' }, { t: 'energie', n: 'Energieausweis', g: 'Auswertung' }, { t: 'vorzeige', n: 'Ausdruck', g: 'Auswertung' }
+];
+// Arbeitsreihenfolge für „weiter“ (die Werkzeuge gehören zu den Bauteilen)
+const FOLGE = ['start', 'projekt', 'normwerte', 'bauteile', 'raum', 'tabelle', 'energie', 'vorzeige'];
+const tabName = t => (TABS.find(x => x.t === t) || {}).n || t;
+// kurze Anleitung oben in jedem Bereich (nur Ansicht „Einsteiger“)
+const TAB_HILFE = {
+  projekt: 'Titel eintragen, Standort wählen (oder mit „+ neuen Standort anlegen“ direkt erfassen) und das Rechenverfahren festlegen. Die Leistung des Wärmeerzeugers trägst du ein, sobald die Heizlast feststeht.',
+  normwerte: 'Alle Normwerte an einem Ort: Standort (θ_e), Raumarten (θ_int, Mindestluftwechsel), Erdreich- und Lüftungswerte. Jeder Wert braucht eine Quelle und den Haken „geprüft“, sonst rechnet die App nicht.',
+  bauteile: 'Jedes Bauteil der Hülle mit U-Wert und Wärmebrückenzuschlag ΔU_WB anlegen. Den U-Wert selbst eintragen (mit Quelle) oder im Werkzeug „Wärmeschutz“ aus den Schichten berechnen und übergeben.',
+  raum: 'Raum für Raum: Raumart, Maße und alle Flächen (Wand, Fenster, Boden, Decke) mit Bauteil und Nachbarseite. Die Heizlast des Raums erscheint, sobald nichts mehr fehlt.',
+  glaser: 'Tauwassernachweis (Glaser) der Bauteile, die aus dem Werkzeug „Wärmeschutz“ kommen – zur Kontrolle.',
+  tabelle: 'Raumtabelle und Gebäudeheizlast. Für den Nachweis die Leistung des Wärmeerzeugers im Bereich „Projekt“ eintragen.',
+  energie: 'Optional: Energiekennwerte für einen Energieausweis (Lernwert) aus Verbrauch oder Bedarf.',
+  vorzeige: 'Den fertigen Ausdruck ansehen, Räume für den Rechenweg auswählen und als PDF drucken.'
+};
+const ANSICHT = 'fh21.heizlast.ansicht';
+const einsteiger = () => document.body.classList.contains('einsteiger');
+function setzeAnsicht(a) {
+  try { localStorage.setItem(ANSICHT, a); } catch (e) { /* nur Komfort */ }
+  document.body.classList.toggle('einsteiger', a !== 'profi');
+  $('ansicht-knopf').textContent = a === 'profi' ? 'Ansicht: Profi' : 'Ansicht: Einsteiger';
+}
+// alle fehlenden Angaben mit Ziel: Bereich, Feld (data-pf) und ggf. Raum
+function fehltEintraege() {
+  const L = [], da = new Set();
+  const add = (tab, text, pf, raum, ort) => {
+    const k = tab + '|' + (pf || text) + '|' + (raum || '');
+    if (!da.has(k)) { da.add(k); L.push({ tab, text, pf: pf || '', raum: raum || '', ort: ort || '' }); }
+  };
+  const P = S.projekt;
+  if (!S.normwerte.standorte.some(s => s.id === P.standortId)) add('projekt', 'Standort wählen oder anlegen', 'projekt.standortId');
+  if (!VERFAHREN[S.optionen.verfahren]) add('projekt', 'Rechenverfahren wählen', 'projekt.verfahren');
+  S.bauteile.forEach(b => {
+    const n = `Bauteil „${b.name || 'ohne Namen'}“`;
+    if (!ok(num(b.U))) add('bauteile', n + ': U-Wert fehlt', `bt.${b.id}.U`);
+    if (!ok(num(b.dUWB))) add('bauteile', n + ': ΔU_WB fehlt', `bt.${b.id}.dUWB`);
+    if (!String(b.quelle || '').trim()) add('bauteile', n + ': Quelle des U-Werts fehlt', `bt.${b.id}.quelle`);
+  });
+  G.raeume.forEach((R, i) => {
+    const r = S.raeume[i]; if (!raumHatEingaben(r)) return;
+    R.fehlt.forEach(x => {
+      if (x.pfad.startsWith('raum.')) add('raum', x.text, x.pfad, r.id, 'Raum ' + raumListenName(r));
+      else if (x.pfad.startsWith('nw.')) add('normwerte', x.text, x.pfad);
+      else if (x.pfad !== 'projekt.standortId' && x.pfad !== 'projekt.verfahren') add('projekt', x.text, x.pfad);
+    });
+  });
+  if (S.raeume.length && G.fehltWE) add('projekt', 'Leistung des Wärmeerzeugers Φ_WE fehlt (für den Nachweis)', 'projekt.phiWE');
+  if (G.nachweis && !G.nachweis.erfuellt) add('projekt', 'Wärmeerzeuger zu klein: Φ_HL,Geb > Φ_WE', 'projekt.phiWE');
+  S.bauteile.filter(b => b.nachweis && b.nachweis.glaser).forEach(b => {
+    const g = b.nachweis.glaser;
+    if (g.muFehlt) add('glaser', `Bauteil „${b.name}“: μ-Wert fehlt (${g.muFehlt.join(', ')})`);
+    else if (g.ok === false) add('glaser', `Bauteil „${b.name}“: Tauwasser unzulässig`);
+  });
+  if (S.energie.art) {
+    const K = energieK();
+    if (!K.verbrauch.vollstaendig && !K.bedarf.vollstaendig) K.bedarf.fehlt.forEach(x => add('energie', x.text, x.pfad));
+  }
+  return L;
+}
+const fbLink = (x, mitOrt) => `<button type="button" class="fb-link" data-a="geh-zu" data-tab="${x.tab}" data-ziel="${esc(x.pf)}" data-raum="${esc(x.raum)}">${idx(esc(mitOrt && x.ort ? x.ort + ': ' + x.text : x.text))}</button>`;
+let fehltAuf = false;
+// Kasten oben in jedem Bereich: kurze Anleitung (Einsteiger) und klickbare Liste der fehlenden Angaben
+function fehltBoxInhalt(t) {
+  const hilfe = TAB_HILFE[t] ? `<p class="fb-hilfe einst"><b>Was mache ich hier?</b> ${idx(esc(TAB_HILFE[t]))}</p>` : '';
+  let L = fehltEintraege().filter(x => x.tab === t), andere = '';
+  if (t === 'raum') {
+    const ids = [...new Set(L.filter(x => x.raum !== S.raumAuswahl).map(x => x.raum))];
+    L = L.filter(x => x.raum === S.raumAuswahl);
+    if (ids.length) andere = `<div class="fb-andere">Weitere unvollständige Räume: ${ids.slice(0, 12).map(id => `<button type="button" class="fb-link" data-a="geh-zu" data-tab="raum" data-raum="${id}">${esc(raumListenName(S.raeume.find(r => r.id === id)))}</button>`).join(' · ')}${ids.length > 12 ? ` · … (${ids.length - 12} weitere)` : ''}</div>`;
+    if (!L.length && !andere) return hilfe;
+  } else if (!L.length) return hilfe;
+  const zeig = fehltAuf ? L : L.slice(0, 6);
+  const kopf = L.length ? `<b>${t === 'raum' ? 'In diesem Raum' : 'Hier'} ${L.length === 1 ? 'fehlt noch 1 Angabe' : `fehlen noch ${L.length} Angaben`}</b> <span class="klein">– antippen springt zum Feld</span>`
+    : '<b>Dieser Raum ist vollständig.</b>';
+  return `${hilfe}<div class="fehltbox${L.length ? '' : ' fertig'}">${kopf}
+    ${L.length ? `<ul>${zeig.map(x => `<li>${fbLink(x, false)}</li>`).join('')}</ul>` : ''}
+    ${L.length > 6 ? `<button type="button" class="fb-link" data-a="fb-mehr">${fehltAuf ? 'weniger anzeigen' : `alle ${L.length} anzeigen`}</button>` : ''}${andere}</div>`;
+}
+function aktualisiereFehltBox() { const b = $('fb'); if (b) b.innerHTML = fehltBoxInhalt(tab); }
+// Feld zu einem Fehlt-Eintrag suchen, sichtbar machen und markieren
+function springeZuFeld(pf) {
+  let el = null, p = pf;
+  while (p && !el) {
+    el = document.querySelector(`#tab-${tab} [data-pf="${CSS.escape(p)}"]`) || document.querySelector(`#tab-${tab} [data-pf^="${CSS.escape(p)}."]`);
+    p = p.split('.').length > 2 ? p.slice(0, p.lastIndexOf('.')) : '';
+  }
+  if (!el) return;
+  const det = el.closest('details'); if (det) det.open = true;
+  el.scrollIntoView({ block: 'center' });
+  const f = el.matches('input,select,textarea') ? el : el.querySelector('input,select,textarea');
+  if (f) f.focus({ preventScroll: true });
+  el.classList.add('blinkt'); setTimeout(() => el.classList.remove('blinkt'), 2200);
+}
+// „zurück / weiter“ am Ende jedes Bereichs
+function navFuss(t) {
+  const i = FOLGE.indexOf(t);
+  const v = i > 0 ? FOLGE[i - 1] : (i < 0 ? 'bauteile' : ''), n = i >= 0 && i < FOLGE.length - 1 ? FOLGE[i + 1] : '';
+  const k = (z, txt, cls) => `<button type="button" class="btn ${cls}" data-a="tab" data-tab="${z}">${txt}</button>`;
+  return `<div class="nav-fuss no-print">${v ? k(v, '‹ ' + (i < 0 ? 'zurück zu ' : '') + tabName(v), '') : '<span></span>'}${n ? k(n, 'weiter: ' + tabName(n) + ' ›', 'btn-primaer') : ''}</div>`;
+}
+function fuelleTabwahl(st) {
+  const s = $('tabwahl-sel'); if (!s) return;
+  const opt = x => `<option value="${x.t}"${x.t === tab ? ' selected' : ''}>${x.n}${st[x.t] === 'ok' ? ' ✓' : st[x.t] === 'no' ? ' – fehlt noch etwas' : ''}</option>`;
+  s.innerHTML = ['', 'Eingabe', 'Werkzeuge', 'Auswertung'].map(g => {
+    const o = TABS.filter(x => x.g === g).map(opt).join('');
+    return g ? `<optgroup label="${g}">${o}</optgroup>` : o;
+  }).join('');
+}
+
+// ── Start ────────────────────────────────────────────────────────────────
+function schritte() {
+  const st = tabStatus(), F = fehltEintraege(), P = S.projekt;
+  const n = t => F.filter(x => x.tab === t);
+  const nv = G.raeume.filter(R => R.vollstaendig).length;
+  const projOk = S.normwerte.standorte.some(s => s.id === P.standortId) && VERFAHREN[S.optionen.verfahren];
+  return [
+    { t: 'projekt', titel: 'Projekt anlegen', text: 'Titel, Standort und Rechenverfahren festlegen.',
+      st: projOk ? 'ok' : (P.projekt || P.standortId || S.optionen.verfahren ? 'no' : ''), fehlt: n('projekt').filter(x => x.pf !== 'projekt.phiWE') },
+    { t: 'normwerte', titel: 'Normwerte eintragen', text: 'θ_e des Standorts, θ_int und n_min je Raumart, Erdreich- und Lüftungswerte – jeweils mit Quelle und Haken „geprüft“. Geprüft wird, sobald Räume angelegt sind.',
+      st: st.normwerte || '', fehlt: n('normwerte') },
+    { t: 'bauteile', titel: 'Bauteile anlegen', text: 'Wände, Fenster, Dach und Boden mit U-Wert. Den U-Wert selbst eintragen oder im Werkzeug „Wärmeschutz“ aus den Schichten berechnen.',
+      st: st.bauteile || '', fehlt: n('bauteile'), extra: S.bauteile.length ? `${S.bauteile.length} Bauteil(e)` : '' },
+    { t: 'raum', titel: 'Räume erfassen', text: 'Je Raum Raumart, Maße und alle Flächen mit Bauteil und Nachbarseite.',
+      st: st.raum || '', fehlt: n('raum'), extra: S.raeume.length ? `${nv} von ${S.raeume.length} Räumen vollständig` : '' },
+    { t: 'tabelle', titel: 'Ergebnis und Nachweis', text: 'Gebäudeheizlast ansehen und mit der Leistung des Wärmeerzeugers (Bereich „Projekt“) nachweisen.',
+      st: st.tabelle || '', fehlt: F.filter(x => x.pf === 'projekt.phiWE'), extra: G.geb && ok(G.geb.phiHL) && nv === S.raeume.length ? `Φ_HL,Geb = ${W(G.geb.phiHL / 1000, 2)} kW` : '' },
+    { t: 'energie', titel: 'Energieausweis (optional)', text: 'Energiekennwerte aus Verbrauch oder Bedarf – nur wenn gebraucht.', st: st.energie || '', fehlt: n('energie'), optional: true },
+    { t: 'vorzeige', titel: 'Ausdrucken', text: 'Ausdruck mit Rechenweg ansehen und als PDF drucken.', st: '', fehlt: [] }
+  ];
+}
+function rStart() {
+  const sch = schritte();
+  const naechst = sch.find(s => s.st !== 'ok' && !s.optional && s.t !== 'vorzeige') || sch[sch.length - 1];
+  const leer = !S.raeume.length && !S.bauteile.length && !S.normwerte.standorte.length && !S.projekt.projekt;
+  const zeile = (s, i) => `<li class="schritt${s === naechst ? ' aktiv' : ''}">
+      <span class="sr-nr ${s.st}" title="${s.st === 'ok' ? 'fertig' : s.st === 'no' ? 'es fehlt noch etwas' : 'noch nicht begonnen'}">${s.st === 'ok' ? '✓' : i + 1}</span>
+      <div class="sr-text"><b>${esc(s.titel)}</b>${s.extra ? ` <span class="klein">· ${idx(esc(s.extra))}</span>` : ''}<br><span class="klein">${idx(esc(s.text))}</span>
+        ${s.fehlt.length ? `<div class="sr-fehlt">${s.fehlt.length === 1 ? 'Es fehlt noch 1 Angabe' : `Es fehlen noch ${s.fehlt.length} Angaben`}: ${s.fehlt.slice(0, 3).map(x => fbLink(x, true)).join(' · ')}${s.fehlt.length > 3 ? ' …' : ''}</div>` : ''}</div>
+      <button type="button" class="btn ${s === naechst ? 'btn-primaer' : 'btn-klein'}" data-a="tab" data-tab="${s.t}">${s === naechst ? 'Hier weitermachen' : 'Öffnen'}</button></li>`;
+  return `<div class="karte"><h2>Heizlast Schritt für Schritt</h2>
+    <p>Die App rechnet die raumweise Norm-Heizlast nach DIN EN 12831-1. Sie enthält <b>keine fertigen Normwerte</b>: Du trägst jeden Wert selbst mit Quelle ein und setzt den Haken „geprüft“. Die Liste führt dich der Reihe nach durch das Projekt; ein Klick auf eine fehlende Angabe springt direkt zum Feld.</p>
+    ${leer ? '<p class="hinweis">Zum Kennenlernen erst das Beispielprojekt laden und darin herumklicken – danach mit „Neues leeres Projekt“ selbst anfangen.</p>' : ''}
+    <div class="knoepfe">
+      <button type="button" class="btn ${leer ? 'btn-primaer' : ''}" data-a="beispiel">Beispielprojekt laden (EFH wbs)</button>
+      <button type="button" class="btn" data-a="json-import">Projekt-Datei öffnen</button>
+      <button type="button" class="btn" data-a="json-export">Projekt speichern</button>
+      <button type="button" class="btn" data-a="neu">Neues leeres Projekt</button>
+    </div>
+    <div class="ansicht-wahl"><b>Ansicht</b>
+      <label class="haken"><input type="radio" name="ansicht" value="einsteiger" ${einsteiger() ? 'checked' : ''}> Einsteiger – kurze Anleitungen, Formeln und Fachdetails ausgeblendet</label>
+      <label class="haken"><input type="radio" name="ansicht" value="profi" ${einsteiger() ? '' : 'checked'}> Profi – alles sichtbar</label></div>
+  </div>
+  <div class="karte"><h2>${S.projekt.projekt ? esc(S.projekt.projekt) : 'Dein Projekt'}</h2>
+    <ol class="schritte">${sch.map(zeile).join('')}</ol>
+    <p class="hinweis klein">Die Werkzeuge „Wärmeschutz“ und „Glaser“ brauchst du nur, wenn du U-Werte aus Schichten berechnen und nachweisen willst (Schritt 3).</p></div>`;
+}
+// neuen Standort bzw. neue Raumart direkt dort anlegen, wo er gebraucht wird
+function nwDialog(art, raumId) {
+  const ST = art === 'standorte';
+  const gr = ST ? [['te', 'Norm-Außentemperatur θ_e', '°C'], ['tme', 'Jahresmittel der Außentemperatur θ_m,e', '°C']]
+    : [['tint', 'Norm-Innentemperatur θ_int', '°C'], ['nmin', 'Mindestluftwechsel n_min', '1/h']];
+  const d = $('dlg');
+  d.innerHTML = `<h2>${ST ? 'Neuen Standort anlegen' : 'Neue Raumart anlegen'}</h2>
+    <p class="hinweis klein">Werte aus der Norm mit Quelle (Norm, Tabelle, Seite). Den Haken „geprüft“ erst setzen, wenn du den Wert nachgeschlagen hast. Ändern kannst du alles später im Bereich „Normwerte“.</p>
+    <label class="feld">${ST ? 'Ort / PLZ' : 'Name der Raumart (z. B. Gruppenraum)'}<input type="text" id="nd-name"></label>
+    ${gr.map(([k, t, e]) => `<fieldset class="nd-gr"><legend>${idx(esc(t))} in ${e}</legend>
+      <div class="nd-reihe"><label class="feld">Wert<input type="text" inputmode="decimal" id="nd-${k}-w"></label>
+      <label class="feld nd-q">Quelle<input type="text" id="nd-${k}-q" placeholder="Norm, Tabelle, Seite"></label>
+      <label class="haken"><input type="checkbox" id="nd-${k}-g"> geprüft</label></div></fieldset>`).join('')}
+    ${ST ? '' : `<p class="hinweis klein">${idx('n_min brauchen nur die Verfahren DIN EN 12831:2003 und DIN/TS 12831-1:2020.')}</p>`}
+    <div class="knoepfe" style="margin-top:12px"><button type="button" class="btn btn-primaer" id="nd-ok">Anlegen und auswählen</button><button type="button" class="btn" id="nd-zu">Abbrechen</button></div>`;
+  d.showModal(); $('nd-name').focus();
+  $('nd-zu').onclick = () => d.close();
+  $('nd-ok').onclick = () => {
+    const name = $('nd-name').value.trim();
+    if (!name) { $('nd-name').classList.add('fehlt'); $('nd-name').focus(); return; }
+    const o = { id: neueId(ST ? 'st' : 'ra'), name };
+    gr.forEach(([k]) => { o[k] = { wert: $(`nd-${k}-w`).value.trim(), quelle: $(`nd-${k}-q`).value.trim(), geprueft: $(`nd-${k}-g`).checked }; });
+    S.normwerte[art].push(o);
+    if (ST) S.projekt.standortId = o.id;
+    else { const r = S.raeume.find(x => x.id === raumId); if (r) r.raumartId = o.id; }
+    d.close(); speichern(); render(); toast(ST ? `Standort „${name}“ angelegt.` : `Raumart „${name}“ angelegt.`);
+  };
 }
 // Herleitung der Gebäudeheizlast (Verfahren DIN/TS: Formblatt G 2 des wbs-Musterbeispiels)
 function gebHinweis() {
@@ -989,6 +1184,7 @@ function nachEingabe(el) {
   if (tab === 'bauteile') S.bauteile.forEach(b => { const x = document.querySelector(`[data-o="uc:${b.id}"]`); if (x) x.innerHTML = ucText(b); });
   if (tab === 'normwerte' && el) { const b = el.dataset.b.replace(/\.(wert|quelle|geprueft)$/, ''); const x = document.querySelector(`[data-o="nws:${b}"]`); if (x) x.innerHTML = badge(hole(b)); }
   if (tab === 'energie') aktualisiereEnergie();
+  aktualisiereFehltBox();
   if (tab === 'projekt') {
     const x = document.querySelector('[data-o="nachweis"]'); if (x) x.textContent = nachweisText();
     const sk = document.querySelector('[data-o="schnitt"]'); if (sk) sk.innerHTML = schnittSvg(S.gebaeude, S.bauteile);
@@ -1022,7 +1218,7 @@ const AKTION = {
   'fl-weg'(d) { const r = gewaehlt(); r.flaechen = r.flaechen.filter(f => f.id !== d.id); },
   'raum-waehlen'(d) { S.raumAuswahl = d.id; },
   'raum-neu'() { S.raumAuswahl = neuerRaum(S); if (tab !== 'raum') { speichern(); zeigeTab('raum'); return false; } },
-  // aus Tab „7 Ergebnis“: Raum im Tab „6 Räume“ öffnen
+  // aus Tab „Ergebnis“: Raum im Tab „Räume“ öffnen
   'raum-aendern'(d) { S.raumAuswahl = d.id; speichern(); zeigeTab('raum'); return false; },
   'raum-dup'(d) {
     const id = raumDuplizieren(S, d.id || S.raumAuswahl);
@@ -1037,6 +1233,16 @@ const AKTION = {
   },
   'auf'(d) { offen.has(d.id) ? offen.delete(d.id) : offen.add(d.id); },
   'ws-import'() { wsDialog(); return false; },
+  'tab'(d) { zeigeTab(d.tab); return false; },
+  'geh-zu'(d) { if (d.raum) S.raumAuswahl = d.raum; speichern(); zeigeTab(d.tab); if (d.ziel) springeZuFeld(d.ziel); return false; },
+  'fb-mehr'() { fehltAuf = !fehltAuf; aktualisiereFehltBox(); return false; },
+  'nw-dialog'(d) { nwDialog(d.art, d.raum); return false; },
+  'beispiel'() {
+    if (typeof BEISPIEL_WBS === 'undefined') { toast('Beispielprojekt nicht eingebaut.'); return false; }
+    if ((S.raeume.length || S.bauteile.length) && !confirm('Beispielprojekt laden? Dein aktuelles Projekt wird im Browser ersetzt – vorher mit „Projekt speichern“ sichern.')) return false;
+    S = ergaenze(JSON.parse(JSON.stringify(BEISPIEL_WBS)));
+    toast('Beispiel geladen: EFH-Musterbeispiel wbs (Soll Φ_HL,Geb 5 696 W).');
+  },
   'zu-waerme'() { zeigeTab('waerme'); return false; },
   // Gebäudeschnitt
   'gs-oben'() { S.gebaeude.geschosse.unshift({ id: neueId('gs'), name: '', beheizt: true, keller: false }); },
@@ -1086,7 +1292,7 @@ function uebernimmBauteile(liste, ausRahmen = false) {
   speichern();
   if (!ausRahmen) render(); else { $('z-bauteile').textContent = S.bauteile.length; }
   const was = neu + akt === 1 ? `„${liste[0].name}“ ${neu ? 'in den Katalog übernommen' : 'im Katalog aktualisiert'}` : `${neu} Bauteil(e) übernommen${akt ? `, ${akt} aktualisiert` : ''}`;
-  toast(`${was}. ΔU_WB im Tab „4 Bauteile“ eintragen${ungeprueft ? ' und Schichtwerte prüfen' : ''}.`);
+  toast(`${was}. ΔU_WB im Tab „Bauteile“ eintragen${ungeprueft ? ' und Schichtwerte prüfen' : ''}.`);
 }
 function wsDialog() {
   let liste = [];
@@ -1108,7 +1314,7 @@ function dateiGelesen(text) {
   if (bt) { uebernimmBauteile(bt); return; }
   if (o && o.format === 'fh21.heizlast') {
     if (!confirm('Projekt laden? Das aktuelle Projekt wird ersetzt.')) return;
-    S = ergaenze(o); speichern(); zeigeTab('projekt'); toast('Projekt geladen.'); return;
+    S = ergaenze(o); speichern(); zeigeTab('start'); toast('Projekt geladen.'); return;
   }
   toast('Unbekanntes Format (erwartet: Heizlast-Projekt oder fh21.bauteile).');
 }
@@ -1243,6 +1449,14 @@ function exportXlsx() {
 // ── Start ─────────────────────────────────────────────────────────────────
 function start() {
   S = laden();
+  let a0 = 'einsteiger'; try { a0 = localStorage.getItem(ANSICHT) || a0; } catch (e) { /* Standard */ }
+  setzeAnsicht(a0);
+  $('ansicht-knopf').addEventListener('click', () => { setzeAnsicht(einsteiger() ? 'profi' : 'einsteiger'); render(); });
+  $('tabwahl-sel').addEventListener('change', e => zeigeTab(e.target.value));
+  // passt die Tab-Leiste nicht in die Breite, stattdessen Auswahlliste mit ‹ › zeigen
+  const tabBreite = () => { document.body.classList.remove('tabs-eng'); const n = $('tabs'); if (n.scrollWidth > n.clientWidth + 2) document.body.classList.add('tabs-eng'); };
+  window.addEventListener('resize', tabBreite);
+  document.querySelectorAll('.tw-pfeil').forEach(b => b.addEventListener('click', () => { const z = TABS[TABS.findIndex(x => x.t === tab) + Number(b.dataset.schritt)]; if (z) zeigeTab(z.t); }));
   $('tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) zeigeTab(b.dataset.tab); });
   const main = document.querySelector('main');
   const eingabe = e => {
@@ -1256,7 +1470,7 @@ function start() {
     nachEingabe(el);
   };
   main.addEventListener('input', eingabe);
-  main.addEventListener('change', e => { if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || e.target.type === 'radio' || e.target.type === 'date') eingabe(e); });
+  main.addEventListener('change', e => { if (e.target.name === 'ansicht') { setzeAnsicht(e.target.value); render(); return; } if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || e.target.type === 'radio' || e.target.type === 'date') eingabe(e); });
   main.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const r = AKTION[b.dataset.a](b.dataset);
@@ -1277,6 +1491,7 @@ function start() {
   $('datei').addEventListener('change', e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => dateiGelesen(rd.result); rd.readAsText(f); });
   window.addEventListener('beforeprint', () => { if (tab !== 'vorzeige') zeigeTab('vorzeige'); druckstil(); });
   const h = location.hash.slice(1);
-  zeigeTab(['projekt', 'waerme', 'bauteile', 'normwerte', 'raum', 'tabelle', 'vorzeige'].includes(h) ? h : 'projekt');
+  zeigeTab(TABS.some(x => x.t === h) ? h : 'start');
+  tabBreite();
 }
 document.addEventListener('DOMContentLoaded', start);
