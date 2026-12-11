@@ -755,12 +755,13 @@ const TAB_HILFE = {
   energie: 'Optional: Energiekennwerte für einen Energieausweis (Lernwert) aus Verbrauch oder Bedarf.',
   vorzeige: 'Den fertigen Ausdruck ansehen, Räume für den Rechenweg auswählen und als PDF drucken.'
 };
-const ANSICHT = 'fh21.heizlast.ansicht';
+const ANSICHT = 'fh21.ansicht';   // gemeinsam mit der Wärmeschutz-App
 const einsteiger = () => document.body.classList.contains('einsteiger');
 function setzeAnsicht(a) {
   try { localStorage.setItem(ANSICHT, a); } catch (e) { /* nur Komfort */ }
   document.body.classList.toggle('einsteiger', a !== 'profi');
   $('ansicht-knopf').textContent = a === 'profi' ? 'Ansicht: Profi' : 'Ansicht: Einsteiger';
+  const f = $('ws-rahmen'); if (f && f.contentWindow) f.contentWindow.postMessage({ typ: 'fh21.ansicht', wert: a }, '*');
 }
 // alle fehlenden Angaben mit Ziel: Bereich, Feld (data-pf) und ggf. Raum
 function fehltEintraege() {
@@ -1449,7 +1450,7 @@ function exportXlsx() {
 // ── Start ─────────────────────────────────────────────────────────────────
 function start() {
   S = laden();
-  let a0 = 'einsteiger'; try { a0 = localStorage.getItem(ANSICHT) || a0; } catch (e) { /* Standard */ }
+  let a0 = 'einsteiger'; try { a0 = localStorage.getItem(ANSICHT) || localStorage.getItem('fh21.heizlast.ansicht') || a0; } catch (e) { /* Standard */ }
   setzeAnsicht(a0);
   $('ansicht-knopf').addEventListener('click', () => { setzeAnsicht(einsteiger() ? 'profi' : 'einsteiger'); render(); });
   $('tabwahl-sel').addEventListener('change', e => zeigeTab(e.target.value));
