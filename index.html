@@ -898,6 +898,7 @@ function rechneRaum(raum, P) {
   if (!din && ok(Vex) && ok(Vsu) && Vex > Vsu) hinweise.push(`V̇_ex = ${fmt(Vex, 0)} m³/h > V̇_su = ${fmt(Vsu, 0)} m³/h: Der Abluftüberschuss ist im Excel-Ansatz nicht berücksichtigt (im Verfahren DIN EN 12831:2003 schon).`);
   if (din03 && minMassgebend) hinweise.push(`Mindestluftwechsel maßgebend: V̇_min = ${fmt(Vmin, 1)} m³/h > ${fmt(Vroh, 1)} m³/h (Laasch S. 559).`);
   if (din03 && ok(Vsu) && Vsu > 0) hinweise.push(HINWEIS_2017);
+  if (din03 && ok(Vmech) && Vmech > 0) hinweise.push(`V̇_mech,inf = V̇_ex − V̇_su = ${fmt(Vmech, 1)} m³/h wird diesem Raum zugeordnet. Nach DIN EN 12831:2003 ist der Abluftüberschuss eine Gebäudegröße und wird auf die Räume nach V̇_inf verteilt (prüfbedürftig) – bei Überströmung in diesen Raum die Aufteilung prüfen.`);
   if (ts && minMassgebend) hinweise.push(`Mindestluftwechsel maßgebend: q_V,min − q_V,techn = ${fmt(Vmin, 1)} − ${fmt(qtechn, 1)} = ${fmt(Vmin - qtechn, 1)} m³/h > Leckage ${fmt(qenv, 1)} m³/h. Wird die Mindestluft von der Lüftungsanlage geliefert, n_min für diesen Raum festlegen (z. B. 0) und begründen.`);
   if (ts && raum.flaechen.some(f => f.an === 'unbeheizt' || f.an === 'unbeheiztBu')) hinweise.push('Flächen gegen Unbeheiztes zählen hier nicht zu A_env (im wbs-Musterbeispiel kommt der Fall nicht vor). Prüfen, ob sie zur luftdichten Hülle gehören.');
   if (ts && ok(PhiVtr) && PhiVtr < 0) hinweise.push(`Überströmluft wärmer als der Raum: Φ_V,tr = ${fmt(PhiVtr, 0)} W (Gewinn).`);
