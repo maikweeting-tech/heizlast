@@ -392,7 +392,7 @@ function rEnergie() {
     <div class="tabwrap" style="margin-top:10px"><table class="tab">${kopf}${vglZeile}</table></div>
     <div data-o="e-verbrauch">${energieVerbrauchHtml(K)}</div></div>
   <div class="karte"><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert)</h3>
-    <p class="hinweis klein">H = Φ<sub>HL,Geb</sub> / (20 °C − θ<sub>e</sub>); Q<sub>h</sub> = H · G<sub>t20/15</sub> · 24 h / 1000; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub>. Ohne solare und innere Gewinne, ohne Hilfsenergie – liegt deshalb eher zu hoch. Kein Ersatz für DIN V 18599.</p>
+    <p class="hinweis klein">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>); Q<sub>h</sub> = H · G<sub>t20/15</sub> · 24 h / 1000; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub>. Ohne solare und innere Gewinne, ohne Hilfsenergie – liegt deshalb eher zu hoch. Kein Ersatz für DIN V 18599.</p>
     <div class="tabwrap"><table class="tab">${kopf}
       ${nwZeile('Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)', 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>')}
       ${nwZeile('Anlagenaufwandszahl Heizung', 'e<sub>g</sub>', '–', 'energie.bedarf.eg', 'energie.bedarf.eg', '<td></td>')}
@@ -450,7 +450,7 @@ function energieBlattHtml() {
       ${nwZ('Gradtagzahl G<sub>t20/15</sub>', E.bedarf.gt, 0, 'Kd/a')}${nwZ('Anlagenaufwandszahl e<sub>g</sub>', E.bedarf.eg, 2, '–')}${nwZ('Warmwasserbedarf q<sub>w</sub>', E.bedarf.qww, 1, 'kWh/(m²·a)')}</tbody></table></div>
     ${B.vollstaendig ? `<div class="ergebnis"><div>H<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub><b>${W(B.Qh, 0)} kWh/a</b></div>${kw('Endenergie', B.eEnd)}${kw('Primärenergie', B.ePrim)}${B.klasse ? `<div>Effizienzklasse<b>${esc(B.klasse)}</b></div>` : ''}</div>
       ${energieSkala(B.eEnd, E.art, K.vergleich)}
-      <p style="font-size:7.8pt">H = Φ<sub>HL,Geb</sub> / (20 °C − θ<sub>e</sub>) = ${W(G.geb.phiHL, 0)} W / ${W(20 - energieG().te, 1)} K = ${W(B.H, 0)} W/K; Q<sub>h</sub> = H · G<sub>t</sub> · 24 h / 1000 = ${W(B.Qh, 0)} kWh/a; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub> = ${W(B.qh, 1)} · ${W(num(E.bedarf.eg.wert), 2)} + ${W(num(E.bedarf.qww.wert), 1)} = ${W(B.eEnd, 1)} kWh/(m²·a). Ohne solare und innere Gewinne.</p>` : fehl(B.fehlt, 'Bedarf')}`;
+      <p style="font-size:7.8pt">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>) = (${W(G.geb.phiHL, 0)} − ${W(B.phiRH, 0)}) W / ${W(20 - energieG().te, 1)} K = ${W(B.H, 0)} W/K; Q<sub>h</sub> = H · G<sub>t</sub> · 24 h / 1000 = ${W(B.Qh, 0)} kWh/a; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub> = ${W(B.qh, 1)} · ${W(num(E.bedarf.eg.wert), 2)} + ${W(num(E.bedarf.qww.wert), 1)} = ${W(B.eEnd, 1)} kWh/(m²·a). Ohne solare und innere Gewinne.</p>` : fehl(B.fehlt, 'Bedarf')}`;
   const kl = E.art === 'wohn' ? `<p style="font-size:7.8pt">Effizienzklassen: ${esc(ENERGIEKLASSEN_QUELLE.text)}${ENERGIEKLASSEN_QUELLE.geprueft ? '' : ' – noch gegen den Gesetzestext zu prüfen'}.</p>` : '';
   return `<h2><span class="nr">6</span>Energiekennwerte (Lern- und Vorplanungswerkzeug, kein Energieausweis)</h2>
     ${grund}${verbrauch}${bedarf}${kl}
@@ -684,7 +684,7 @@ function rTabelle() {
   }).join('');
   const s = G.summe, nV = G.raeume.filter(R => R.vollstaendig).length, nw = G.nachweis;
   const kopf = `<div class="karte ergebnis-kopf"><h2>Ergebnis</h2><div class="ergebnis">
-      <div class="haupt">Gebäudeheizlast ${G.geb && G.geb.ts ? 'Φ<sub>HL,Geb</sub>' : 'Σ Φ<sub>HL</sub>'} ${info('PhiGeb')}<b>${G.geb ? W(G.geb.phiHL / 1000, 2) + ' kW' : '–'}</b></div>
+      <div class="haupt">Gebäudeheizlast ${G.geb && (G.geb.ts || G.geb.din03) ? 'Φ<sub>HL,Geb</sub>' : 'Σ Φ<sub>HL</sub>'} ${info('PhiGeb')}<b>${G.geb ? W(G.geb.phiHL / 1000, 2) + ' kW' : '–'}</b></div>
       <div>Nachweis Wärmeerzeuger ${info('eta_nw')}<b>${nw ? `η = ${W(nw.eta, 3)} ${nw.erfuellt ? '<span class="status ok">erfüllt</span>' : '<span class="status no">nicht erfüllt</span>'}` : `<span style="font-size:.85rem;font-weight:400">${esc(nachweisText())}</span>`}</b></div>
       <div>Räume<b>${nV} von ${S.raeume.length} vollständig</b></div></div>
     <p class="hinweis klein">Rechenweg eines Raums über ▸ aufklappen. „Ändern“ öffnet den Raum im Tab „Räume“. Druckfertig im Tab „Ausdruck“.</p></div>`;
@@ -928,7 +928,9 @@ function nwDialog(art, raumId) {
 // Herleitung der Gebäudeheizlast (Verfahren DIN/TS: Formblatt G 2 des wbs-Musterbeispiels)
 function gebHinweis() {
   const g = G.geb;
-  if (!g || !g.ts) return '<p class="hinweis klein">Gebäudeheizlast als Summe der Raumheizlasten ohne Abminderungen.</p>';
+  if (g && g.din03) return `<p class="hinweis klein">Φ<sub>HL,Geb</sub> = Σ Φ<sub>T,e</sub> + Σ Φ<sub>V</sub> + Σ Φ<sub>RH</sub> = ${W(g.phiTe)} + ${W(g.phiV)} + ${W(G.summe.phiRH)} = <b>${W(g.phiHL)} W</b> (DIN EN 12831:2003, Abschn. 9).
+    Nicht enthalten: Wärmeströme zwischen beheizten Räumen (${fmtV(g.phiTb, 0)} W). <span class="pruefen" style="display:inline">Abminderung der Infiltration auf Gebäudeebene nicht abgebildet – prüfbedürftig, Ergebnis eher zu hoch.</span> Die Summe der Raumheizlasten (${W(G.summe.phiHL)} W) gilt für die Heizflächen je Raum.</p>`;
+  if (!g || !g.ts) return '<p class="hinweis klein">Gebäudeheizlast als Summe der Raumheizlasten ohne Abminderungen (Excel-Ansatz).</p>';
   return `<p class="hinweis klein">Φ<sub>HL,Geb</sub> = Σ Φ<sub>T,e</sub> + f<sub>Geb</sub> · Σ Φ<sub>V,env/min</sub> + Σ Φ<sub>V,su</sub> + Σ Φ<sub>V,tr</sub> + Σ Φ<sub>RH</sub>
     = ${W(g.phiTe)} + ${W(g.fGeb, 2)} · ${W(g.PhiVenv)} + ${W(g.PhiVsu)} + ${fmtV(g.PhiVtr, 0)} + ${W(G.summe.phiRH)} = <b>${W(g.phiHL)} W</b>.
     Nicht enthalten: Wärmeströme zwischen beheizten Räumen (${fmtV(g.phiTb, 0)} W). Die Summe der Raumheizlasten (${W(G.summe.phiHL)} W) gilt für die Heizflächen je Raum.</p>`;
@@ -1104,12 +1106,12 @@ function blattHtml() {
   <table><thead><tr><th>Nr.</th><th>Raum</th><th class="z">A in m²</th><th class="z">V in m³</th><th class="z">θ<sub>int</sub> in °C</th><th class="z">Φ<sub>T</sub> in W</th><th class="z">Φ<sub>V</sub> in W</th><th class="z">Φ<sub>RH</sub> in W</th><th class="z">Φ<sub>HL</sub> in W</th><th class="z">φ in W/m²</th><th>Status</th></tr></thead>
   <tbody>${raeumeHtml || '<tr><td colspan="11">–</td></tr>'}
   <tr class="summe"><td></td><td>Summe</td><td class="z">${sum ? W(sum.A, 2) : '–'}</td><td class="z">${sum ? W(sum.V, 1) : '–'}</td><td></td><td class="z">${sum ? W(sum.phiT) : '–'}</td><td class="z">${sum ? W(sum.phiV) : '–'}</td><td class="z">${sum ? W(sum.phiRH) : '–'}</td><td class="z">${sum ? W(sum.phiHL) : '–'}</td><td class="z">${sum ? W(sum.phiSpez, 1) : '–'}</td><td></td></tr>
-  <tr class="ges"><td></td><td colspan="7">${G.geb && G.geb.ts ? 'Norm-Gebäudeheizlast Φ<sub>HL,Geb</sub> (siehe unten)' : 'Gebäudeheizlast Σ Φ<sub>HL</sub> (ohne Abminderungen)'}</td><td class="z" colspan="2">${G.geb ? W(G.geb.phiHL / 1000, 2) + ' kW' : '–'}</td><td></td></tr></tbody></table>
-  ${G.geb && G.geb.ts ? gebHinweis().replace('class="hinweis klein"', 'style="font-size:7.8pt"') : ''}
+  <tr class="ges"><td></td><td colspan="7">${G.geb && (G.geb.ts || G.geb.din03) ? 'Norm-Gebäudeheizlast Φ<sub>HL,Geb</sub> (siehe unten)' : 'Gebäudeheizlast Σ Φ<sub>HL</sub> (ohne Abminderungen)'}</td><td class="z" colspan="2">${G.geb ? W(G.geb.phiHL / 1000, 2) + ' kW' : '–'}</td><td></td></tr></tbody></table>
+  ${G.geb && (G.geb.ts || G.geb.din03) ? gebHinweis().replace('class="hinweis klein"', 'style="font-size:7.8pt"') : ''}
   ${rw}
   <h2><span class="nr">5</span>Nachweis</h2>
   <div class="block"><table><thead><tr><th>Nachweis</th><th class="z">E<sub>d</sub> in kW</th><th class="z">R<sub>d</sub> in kW</th><th class="z">η = E<sub>d</sub> / R<sub>d</sub></th><th>erfüllt (η ≤ 1,0)</th></tr></thead>
-  <tbody><tr><td>Wärmeerzeuger bei θ<sub>e</sub>: ${G.geb && G.geb.ts ? 'Φ<sub>HL,Geb</sub>' : 'Σ Φ<sub>HL</sub>'} ≤ Φ<sub>WE</sub></td><td class="z">${G.geb ? W(G.geb.phiHL / 1000, 2) : '–'}</td><td class="z">${ok(num(P.phiWE)) ? W(num(P.phiWE), 2) : '–'}</td><td class="z">${nw ? W(nw.eta, 3) : '–'}</td><td>${nw ? (nw.erfuellt ? '<span class="ok">ja</span>' : '<span class="no">nein</span>') : '–'}</td></tr></tbody></table></div>
+  <tbody><tr><td>Wärmeerzeuger bei θ<sub>e</sub>: ${G.geb && (G.geb.ts || G.geb.din03) ? 'Φ<sub>HL,Geb</sub>' : 'Σ Φ<sub>HL</sub>'} ≤ Φ<sub>WE</sub></td><td class="z">${G.geb ? W(G.geb.phiHL / 1000, 2) : '–'}</td><td class="z">${ok(num(P.phiWE)) ? W(num(P.phiWE), 2) : '–'}</td><td class="z">${nw ? W(nw.eta, 3) : '–'}</td><td>${nw ? (nw.erfuellt ? '<span class="ok">ja</span>' : '<span class="no">nein</span>') : '–'}</td></tr></tbody></table></div>
   ${energieBlattHtml()}
   <h2><span class="nr">${S.energie.art ? 7 : 6}</span>Quellen und geprüfte Normwerte</h2>
   <ul>${quellen.join('')}</ul>
@@ -1433,10 +1435,12 @@ function exportXlsx() {
     rr.push([]);
     if (G.geb && G.geb.ts) rr.push(['', 'Norm-Gebäudeheizlast Φ_HL,Geb in kW = (Σ Φ_T,e + f_Geb · Σ Φ_V,env/min + Σ Φ_V,su + Σ Φ_V,tr + Σ Φ_RH) / 1000', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
       { f: `(AH${zs}+${NR.fGeb}*AE${zs}+AF${zs}+AG${zs}+W${zs})/1000`, v: G.geb.phiHL / 1000 }]);
+    else if (G.geb && G.geb.din03) rr.push(['', 'Gebäudeheizlast Φ_HL,Geb in kW = (Σ Φ_HL − Σ Φ_T zu beheizten Räumen) / 1000 (DIN EN 12831:2003 Abschn. 9; Abminderung Infiltration nicht abgebildet – prüfbedürftig)', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
+      { f: `(X${zs}-SUMIF(Hüllflächen!D5:D${Math.max(hr.length, 5)},"${ANGRENZUNG.beheizt}",Hüllflächen!L5:L${Math.max(hr.length, 5)}))/1000`, v: G.geb.phiHL / 1000 }]);
     else rr.push(['', 'Gebäudeheizlast Σ Φ_HL in kW', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', s ? { f: `X${zs}/1000`, v: s.phiHL / 1000 } : '']);
     const zw = rr.length + 1;
     rr.push(['', 'Leistung Wärmeerzeuger Φ_WE in kW', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', n(S.projekt.phiWE)]);
-    rr.push(['', tsX ? 'Nachweis η = Φ_HL,Geb / Φ_WE ≤ 1,0' : 'Nachweis η = Σ Φ_HL / Φ_WE ≤ 1,0', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', s && G.nachweis ? { f: `X${zw - 1}/X${zw}`, v: G.nachweis.eta } : '',
+    rr.push(['', tsX || (G.geb && G.geb.din03) ? 'Nachweis η = Φ_HL,Geb / Φ_WE ≤ 1,0' : 'Nachweis η = Σ Φ_HL / Φ_WE ≤ 1,0', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', s && G.nachweis ? { f: `X${zw - 1}/X${zw}`, v: G.nachweis.eta } : '',
       s && G.nachweis ? { f: `IF(X${zw + 1}<=1,"ja","nein")`, v: G.nachweis.erfuellt ? 'ja' : 'nein' } : '']);
   }
   XLSX.utils.book_append_sheet(wb, blatt(rr, [8, 24, 9, 16, 8, 8, 9, 8, 9, 9, 8, 10, 10, 7, 9, 8, 7, 7, 10, 10, 12, 10, 9, 10, 9, 14, 10, 10].concat(tsX ? [10, 9, 12, 12, 12, 12] : [])), 'Räume');
