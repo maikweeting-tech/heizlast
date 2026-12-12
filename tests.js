@@ -144,6 +144,20 @@ P7.raeume[0].lueftung.Vex = '3708'; P7.normwerte.raumarten[0].nmin = nw('2');
 const R7m = C.rechneRaum(P7.raeume[0], P7);
 pruefe('DIN 2003 Mindestluftwechsel maßgebend: V̇_therm = 2 · V_i', R7m.w.Vtherm + '|' + R7m.w.minMassgebend, (2 * R.w.V) + '|true');
 
+// ── Gebäudeheizlast DIN 2003: ohne Wärmeströme zu beheizten Nachbarräumen ──
+{
+  const P = testprojekt(); P.optionen.verfahren = 'din2003';
+  const r = P.raeume[0];
+  const fl = JSON.parse(JSON.stringify(r.flaechen[0])); fl.id = 'fb'; fl.an = 'beheizt'; fl.thetaX = '15'; fl.Uequiv = ''; r.flaechen.push(fl);
+  Object.assign(r.flaechen[2], { Uequiv: '0,2', UequivQuelle: 'Test' }); r.lueftung.Vex = '3708'; P.normwerte.raumarten[0].nmin = nw('0,3');
+  const G = C.rechneGebaeude(P);
+  if (G.geb) {
+    const tb = G.raeume[0].zeilen.filter(z => z.an === 'beheizt').reduce((a, z) => a + z.phi, 0);
+    pruefe('DIN 2003: Φ_HL,Geb = Σ Φ_HL − Φ_T zu beheizten Räumen', G.geb.phiHL, G.summe.phiHL - tb, 1e-12);
+    pruefe('DIN 2003: Fläche zu beheiztem Raum liefert Φ_T ≠ 0', tb !== 0, true);
+  } else pruefe('DIN 2003: Testprojekt vollständig', G.raeume[0].fehlt.map(x => x.text).join('; '), '');
+}
+
 // ── Referenzfall Laasch, Haustechnik, 13. Aufl., S. 558: Raum 03 Küche (Stuttgart) ──
 // Eingaben aus Formblatt R 8 / G 1 (S. 554, 558). Werte nur hier im Test.
 function laaschKueche() {
@@ -268,6 +282,8 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   K = C.energieKennwerte(P, Gfake);
   pruefe('Bedarf: Q_h = H · G_t · 24 / 1000', K.bedarf.Qh, 84000, 1e-6);
   pruefe('Bedarf: Endenergie 110,8 kWh/(m²·a)', K.bedarf.eEnd, 110.8, 1e-9);
+  K = C.energieKennwerte(P, { geb: { phiHL: 29400, phiRH: 1400 }, te: -8 });
+  pruefe('Bedarf: Φ_RH wird vor H abgezogen (29 400 − 1 400) / 28 K = 1000 W/K', K.bedarf.H, 1000, 1e-9);
   pruefe('Bedarf ohne Heizlast → unvollständig', C.energieKennwerte(P, null).bedarf.vollstaendig, false);
   pruefe('Klasse Wohngebäude: 120 → D, 29 → A+, 260 → H', [C.energieKlasse(120), C.energieKlasse(29), C.energieKlasse(260)].join(), 'D,A+,H');
 }

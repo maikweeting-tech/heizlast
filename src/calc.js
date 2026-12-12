@@ -75,7 +75,7 @@ const F_ENDE = [
   { f: 'Φ_RH = Φ_RH (Eingabe)  oder  Φ_RH = A_R · f_RH', e: 'W' },
   { f: 'Φ_HL = Σ Φ_T,k + Φ_V + Φ_RH', e: 'W' },
   { f: 'φ = Φ_HL / A', e: 'W/m²' },
-  { f: 'Φ_HL,Geb = Σ Φ_HL (ohne Abminderungen)', e: 'W' },
+  { f: 'Excel: Φ_HL,Geb = Σ Φ_HL (ohne Abminderungen) · DIN 2003: Φ_HL,Geb = Σ Φ_T,e + Σ Φ_V + Σ Φ_RH (Φ_T,e ohne Flächen zu beheizten Räumen)', e: 'W' },
   { f: 'η = Σ Φ_HL / Φ_WE ≤ 1,0', e: '–' }
 ];
 const F_TS = [
@@ -397,10 +397,13 @@ function rechneRaum(raum, P) {
   let n50 = NaN, eW = NaN, epsW = NaN, eRow = null, epsRow = null;
   if (!ts) {
     n50 = p.ein(lu.n50, 'raum.lu.n50', 'n_50');
+    if (ok(n50)) p.bed(n50 >= 0, 'raum.lu.n50', 'n_50 darf nicht negativ sein');
     eRow = NWt.e.find(x => x.id === lu.eId);
     epsRow = NWt.eps.find(x => x.id === lu.epsId);
     eW = eRow ? p.nw(eRow.w, `nw.e.${eRow.id}.w`, `e („${nameOd(eRow.klasse, '?')}“)`) : (p.bed(false, 'raum.lu.eId', 'Abschirmungskoeffizient e wählen'), NaN);
     epsW = epsRow ? p.nw(epsRow.w, `nw.eps.${epsRow.id}.w`, `ε („${nameOd(epsRow.klasse, '?')}“)`) : (p.bed(false, 'raum.lu.epsId', 'Höhenkorrekturfaktor ε wählen'), NaN);
+    if (ok(eW)) p.bed(eW >= 0, `nw.e.${eRow.id}.w`, 'e darf nicht negativ sein');
+    if (ok(epsW)) p.bed(epsW >= 0, `nw.eps.${epsRow.id}.w`, 'ε darf nicht negativ sein');
   }
   const Vinf = 2 * V * n50 * eW * epsW;
   const keineZuluft = ok(Vsu) && Vsu === 0;
@@ -503,7 +506,13 @@ function rechneGebaeude(P) {
       geb = { ts: true, phiTe: s('phiTe'), phiTb: summe.phiT - s('phiTe'), PhiVenv: s('PhiVenv'), PhiVsu: s('PhiVsu'), PhiVtr: s('PhiVtr'), fGeb };
       geb.phiV = fGeb * geb.PhiVenv + geb.PhiVsu + geb.PhiVtr;
       geb.phiHL = geb.phiTe + geb.phiV + summe.phiRH;
+    } else if ((P.optionen || {}).verfahren === 'din2003') {
+      // DIN EN 12831:2003 Abschn. 9: ohne Wärmeübertragung zwischen beheizten Räumen.
+      // Abminderung der Infiltration auf Gebäudeebene (Norm Abschn. 9) ist NICHT abgebildet – prüfbedürftig, Ergebnis eher zu hoch.
+      geb = { ts: false, din03: true, phiTe: s('phiTe'), phiTb: summe.phiT - s('phiTe'), phiV: summe.phiV };
+      geb.phiHL = geb.phiTe + geb.phiV + summe.phiRH;
     } else geb = { ts: false, phiHL: summe.phiHL };
+    geb.phiRH = summe.phiRH;
     geb.phiSpez = geb.phiHL / summe.A;
   }
   const phiWEkW = num(P.projekt.phiWE);
@@ -573,7 +582,7 @@ function leereEnergie() {
     bedarf: { gt: leerNW(), eg: leerNW(), qww: leerNW() } };
 }
 // Verbrauchskennwert: Heizanteil mit Klimafaktor bereinigt, Warmwasser unbereinigt, Mittel über die Perioden (je 12 Monate)
-// Bedarf (vereinfacht, Gradtagzahlverfahren): H = Φ_HL,Geb / (20 °C − θ_e); Q_h = H · G_t20/15 · 24 h / 1000
+// Bedarf (vereinfacht, Gradtagzahlverfahren): H = (Φ_HL,Geb − Σ Φ_RH) / (20 °C − θ_e); Q_h = H · G_t20/15 · 24 h / 1000
 function energieKennwerte(P, G) {
   const E = P.energie || leereEnergie(), NW = P.normwerte;
   const v = pruefer();
@@ -613,10 +622,12 @@ function energieKennwerte(P, G) {
   const gt = b.nw(B.gt, 'energie.bedarf.gt', 'Gradtagzahl G_t20/15');
   const eg = b.nw(B.eg, 'energie.bedarf.eg', 'Anlagenaufwandszahl e_g');
   const qww = b.nw(B.qww, 'energie.bedarf.qww', 'Warmwasserbedarf q_w');
-  const H = phi / (20 - te), Qh = H * gt * 24 / 1000;
+  // Aufheizzuschlag gehört nicht zum stationären Wärmeverlust → vor der Bildung von H abziehen
+  const phiRH = G && G.geb && ok(G.geb.phiRH) ? G.geb.phiRH : 0;
+  const H = (phi - phiRH) / (20 - te), Qh = H * gt * 24 / 1000;
   const vollB = b.fehlt.length === 0;
   const qh = Qh / A, eEndB = qh * eg + qww;
-  const bedarf = { vollstaendig: vollB, fehlt: b.fehlt, H, Qh, qh, eEnd: vollB ? eEndB : NaN, ePrim: vollB ? eEndB * fp : NaN, klasse: vollB && E.art === 'wohn' ? energieKlasse(eEndB) : '' };
+  const bedarf = { vollstaendig: vollB, fehlt: b.fehlt, phiRH, H, Qh, qh, eEnd: vollB ? eEndB : NaN, ePrim: vollB ? eEndB * fp : NaN, klasse: vollB && E.art === 'wohn' ? energieKlasse(eEndB) : '' };
   const vg = E.vergleich && ok(num(E.vergleich.wert)) ? num(E.vergleich.wert) : NaN;
   return { verbrauch, bedarf, A, fp, vergleich: vg };
 }
