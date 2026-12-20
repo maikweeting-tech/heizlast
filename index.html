@@ -1209,7 +1209,7 @@ const BEGRIFFE = {
   AN: { z: 'A_N', n: 'Gebäudenutzfläche', e: 'm²', t: 'Bezugsfläche für Wohngebäude nach GEG § 3 (prüfen). Sie ist nicht die Wohnfläche nach WoFlV und nicht die Nettogrundfläche, sondern eine Rechengröße aus dem beheizten Gebäudevolumen: A_N = Faktor · V_e (V_e aus Außenmaßen; der Faktor hängt von der mittleren Geschosshöhe ab). Beim Verbrauchsausweis darf A_N ersatzweise aus der Wohnfläche mal einem pauschalen Faktor bestimmt werden (anderer Faktor bei beheiztem Keller). A_N ist meist größer als die Wohnfläche, der Kennwert je m² fällt dadurch kleiner aus. Faktoren und Fundstelle (GEG bzw. Bekanntmachung der Regeln für Energieverbrauchswerte) mit dem Gesetzestext prüfen.' },
   NGF: { z: 'A_NGF', n: 'Bezugsfläche Nichtwohngebäude (Nettogrundfläche)', e: 'm²', t: 'Nettogrundfläche des beheizten bzw. gekühlten Gebäudeteils nach DIN V 18599-1: Grundfläche zwischen den aufgehenden Bauteilen (Innenmaße), alle Geschosse. Unbeheizte Bereiche (Lager, Technik ohne Heizung, Garage) zählen nicht. In DIN 277 heißt die entsprechende Fläche heute Netto-Raumfläche (NRF); dort zählen auch unbeheizte Räume mit. Abgrenzung mit DIN V 18599-1 prüfen.' },
   flaecheQuelle: { z: '', n: 'Quelle der Fläche', e: '', t: 'Woher die Fläche stammt, damit sie nachprüfbar ist: z. B. „Flächenberechnung DIN 277, Plan …“, „A_N = Faktor · V_e, V_e = … m³“ oder „Wohnfläche WoFlV · Faktor“. Bei einer Umrechnung den Rechenweg angeben.' },
-  traeger: { z: '', n: 'Energieträger', e: '', t: 'Womit geheizt und Warmwasser bereitet wird: Erdgas, Heizöl, Fernwärme, Holzpellets, Strom (Wärmepumpe) … Jeder Energieträger hat einen eigenen Primärenergiefaktor f_p. Energieträger legst du in der Tabelle darunter an.' },
+  traeger: { z: '', n: 'Energieträger', e: '', t: 'Womit geheizt und Warmwasser bereitet wird: Erdgas, Heizöl, Fernwärme, Holzpellets, Strom (Wärmepumpe) … Jeder Energieträger hat einen eigenen Primärenergiefaktor f_p. Wählst du einen Energieträger aus der Liste, legt die App ihn in der Tabelle darunter an; dort f_p mit Quelle eintragen (z. B. GEG Anlage 4, bei Fernwärme die Bescheinigung des Versorgers) und als geprüft abhaken. „anderer Energieträger“ für alles, was nicht in der Liste steht.' },
   fp: { z: 'f_p', n: 'Primärenergiefaktor', e: '–', t: 'Berücksichtigt die Vorkette des Energieträgers (Förderung, Umwandlung, Transport): Primärenergie = Endenergie · f_p. Gerechnet wird mit dem nicht erneuerbaren Anteil nach GEG Anlage 4 (prüfen); für Fernwärme gibt der Versorger einen eigenen, bescheinigten Wert an. Wert mit Quelle eintragen.' },
   abrZeitraum: { z: '', n: 'Abrechnungszeitraum', e: '', t: 'Je Zeile ein zusammenhängendes Abrechnungsjahr (12 Monate) aus der Abrechnung des Versorgers oder der Heizkostenabrechnung. Für den Verbrauchsausweis mindestens drei aufeinanderfolgende Jahre, einschließlich der jüngsten Abrechnung (GEG § 82, prüfen). Längerer Leerstand ist gesondert zu berücksichtigen.' },
   eVerbrauch: { z: '', n: 'Verbrauch Heizung + Warmwasser', e: 'kWh', t: 'Gemessene Endenergie im Abrechnungsjahr, einschließlich Warmwasser, wenn es zentral bereitet wird. Gas wird in m³ gemessen: kWh = m³ · Zustandszahl · Brennwert (steht auf der Abrechnung). Achtung: Die Verbrauchsregeln zum Energieausweis beziehen Brennstoffe auf den Heizwert H_i, die Gasabrechnung auf den Brennwert H_s – dann umrechnen (prüfen). Heizöl: Liter · Heizwert.' },
@@ -1731,6 +1731,19 @@ function energieG() {
 }
 const energieK = () => energieKennwerte(S, energieG());
 const energieAW = () => ausweisRegel(S.energie);
+// Auswahlliste Energieträger – nur Namen; f_p trägt der Nutzer mit Quelle ein (keine Normwerte hart im Code)
+const ENERGIETRAEGER = ['Erdgas', 'Flüssiggas', 'Heizöl', 'Fernwärme', 'Nahwärme', 'Strom (Wärmepumpe)', 'Strom (Direktheizung, Nachtspeicher)', 'Holzpellets', 'Scheitholz', 'Holzhackschnitzel', 'Biogas / Biomethan', 'Bioöl'];
+const EIGEN = '__eigen';
+// Auswahl „neu:Name“ im Feld Energieträger legt die Zeile in der Tabelle an (f_p leer, mit Quelle nachtragen)
+function traegerAnlegen() {
+  const E = S.energie, v = String(E.traegerId || '');
+  if (!v.startsWith('neu:')) return;
+  const name = v.slice(4), t = { id: neueId('tr'), name: name === EIGEN ? EIGEN : name, fp: leerNW() };
+  // leere Startzeile (ohne Name, ohne f_p) ersetzen statt eine zweite Zeile anzuhängen
+  S.normwerte.traeger = S.normwerte.traeger.filter(x => String(x.name || '').trim() || ok(num(x.fp && x.fp.wert)) || String((x.fp && x.fp.quelle) || '').trim());
+  S.normwerte.traeger.push(t); E.traegerId = t.id;
+}
+const traegerName = t => (t.name === EIGEN ? '(eigener Name fehlt)' : t.name || '(ohne Namen)');
 // fehlende Angaben im Energieausweis: Ausweisart, dann nur der gewählte Teil (Verbrauch oder Bedarf)
 function energieFehlt() {
   const A = energieAW();
@@ -1775,12 +1788,20 @@ function energieSkala(wert, art, vergleich) {
 }
 function rEnergie() {
   const E = S.energie, N = S.normwerte, K = energieK(), V = K.verbrauch, AW = energieAW();
-  const trOpts = [['', '— Energieträger wählen —']].concat(N.traeger.map(t => [t.id, `${t.name || '(ohne Namen)'} – f_p ${nwText(t.fp, 2, '')}`]));
+  const vorh = N.traeger.map(t => t.name);
+  const trOpts = [['', '— Energieträger wählen —']].concat(N.traeger.filter(t => String(t.name || '').trim() || t.id === S.energie.traegerId).map(t => [t.id, `${traegerName(t)} – f_p ${ok(num(t.fp.wert)) ? nwText(t.fp, 2, '') : 'noch eintragen'}`]),
+    ENERGIETRAEGER.filter(n => !vorh.includes(n)).map(n => ['neu:' + n, n]), [['neu:' + EIGEN, 'anderer Energieträger (Name selbst eingeben)']]);
+  const trName = (t, b) => {
+    const liste = [['', '— wählen —']].concat(ENERGIETRAEGER.map(n => [n, n]), [[EIGEN, 'anderer (selbst eingeben)']]);
+    const eigen = t.name === EIGEN || (t.name && !ENERGIETRAEGER.includes(t.name));
+    if (t.name && !ENERGIETRAEGER.includes(t.name) && t.name !== EIGEN) liste.push([t.name, t.name]);
+    return sel(b + '.name', '', liste) + (eigen ? ` <input type="text" class="n" data-b="${b}.name" data-r="1" value="${t.name === EIGEN ? '' : esc(t.name)}" placeholder="Name eingeben">` : '');
+  };
   const kopf = `<tr><th></th><th>Größe</th><th>Zeichen</th><th>Wert</th><th>Einheit</th><th>Quelle ${info('quelle')}</th><th>geprüft ${info('geprueft')}</th><th>Status ${info('status')}</th></tr>`;
   const weg = id => `<button class="btn-icon no-print" data-a="nw-weg" data-art="traeger" data-id="${id}" title="Zeile löschen">×</button>`;
   const tr = N.traeger.map(t => {
     const b = `normwerte.traeger.#${t.id}`;
-    return nwZeile(`Energieträger ${info('traeger')} ${inp(b + '.name', '', 'n', 'placeholder="z. B. Erdgas, Fernwärme"')}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`, 'fp');
+    return nwZeile(`Energieträger ${info('traeger')} ${trName(t, b)}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`, 'fp');
   }).join('');
   const datum = (b, pf) => `<input type="date" data-b="${b}" data-pf="${pf}" value="${esc(hole(b))}">`;
   const per = E.perioden.map((p, i) => {
@@ -2596,6 +2617,7 @@ function aktualisiereRaum() {
   set('raumrw', R.vollstaendig ? rwTabelle(R, false) : '<p class="hinweis klein">Rechenweg erscheint, sobald der Raum vollständig ist.</p>');
 }
 function nachEingabe(el) {
+  traegerAnlegen();
   rechne();
   if (el && el.dataset.r) { render(); return; }
   markiere();
@@ -2890,7 +2912,7 @@ function start() {
     nachEingabe(el);
   };
   main.addEventListener('input', eingabe);
-  main.addEventListener('change', e => { if (e.target.name === 'ansicht') { setzeAnsicht(e.target.value); render(); return; } if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || e.target.type === 'radio' || e.target.type === 'date') eingabe(e); });
+  main.addEventListener('change', e => { if (e.target.name === 'ansicht') { setzeAnsicht(e.target.value); render(); return; } if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || e.target.type === 'radio' || e.target.type === 'date' || (e.target.type === 'text' && e.target.dataset.r)) eingabe(e); });
   main.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const r = AKTION[b.dataset.a](b.dataset);

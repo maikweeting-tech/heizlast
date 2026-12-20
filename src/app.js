@@ -344,6 +344,19 @@ function energieG() {
 }
 const energieK = () => energieKennwerte(S, energieG());
 const energieAW = () => ausweisRegel(S.energie);
+// Auswahlliste Energieträger – nur Namen; f_p trägt der Nutzer mit Quelle ein (keine Normwerte hart im Code)
+const ENERGIETRAEGER = ['Erdgas', 'Flüssiggas', 'Heizöl', 'Fernwärme', 'Nahwärme', 'Strom (Wärmepumpe)', 'Strom (Direktheizung, Nachtspeicher)', 'Holzpellets', 'Scheitholz', 'Holzhackschnitzel', 'Biogas / Biomethan', 'Bioöl'];
+const EIGEN = '__eigen';
+// Auswahl „neu:Name“ im Feld Energieträger legt die Zeile in der Tabelle an (f_p leer, mit Quelle nachtragen)
+function traegerAnlegen() {
+  const E = S.energie, v = String(E.traegerId || '');
+  if (!v.startsWith('neu:')) return;
+  const name = v.slice(4), t = { id: neueId('tr'), name: name === EIGEN ? EIGEN : name, fp: leerNW() };
+  // leere Startzeile (ohne Name, ohne f_p) ersetzen statt eine zweite Zeile anzuhängen
+  S.normwerte.traeger = S.normwerte.traeger.filter(x => String(x.name || '').trim() || ok(num(x.fp && x.fp.wert)) || String((x.fp && x.fp.quelle) || '').trim());
+  S.normwerte.traeger.push(t); E.traegerId = t.id;
+}
+const traegerName = t => (t.name === EIGEN ? '(eigener Name fehlt)' : t.name || '(ohne Namen)');
 // fehlende Angaben im Energieausweis: Ausweisart, dann nur der gewählte Teil (Verbrauch oder Bedarf)
 function energieFehlt() {
   const A = energieAW();
@@ -388,12 +401,20 @@ function energieSkala(wert, art, vergleich) {
 }
 function rEnergie() {
   const E = S.energie, N = S.normwerte, K = energieK(), V = K.verbrauch, AW = energieAW();
-  const trOpts = [['', '— Energieträger wählen —']].concat(N.traeger.map(t => [t.id, `${t.name || '(ohne Namen)'} – f_p ${nwText(t.fp, 2, '')}`]));
+  const vorh = N.traeger.map(t => t.name);
+  const trOpts = [['', '— Energieträger wählen —']].concat(N.traeger.filter(t => String(t.name || '').trim() || t.id === S.energie.traegerId).map(t => [t.id, `${traegerName(t)} – f_p ${ok(num(t.fp.wert)) ? nwText(t.fp, 2, '') : 'noch eintragen'}`]),
+    ENERGIETRAEGER.filter(n => !vorh.includes(n)).map(n => ['neu:' + n, n]), [['neu:' + EIGEN, 'anderer Energieträger (Name selbst eingeben)']]);
+  const trName = (t, b) => {
+    const liste = [['', '— wählen —']].concat(ENERGIETRAEGER.map(n => [n, n]), [[EIGEN, 'anderer (selbst eingeben)']]);
+    const eigen = t.name === EIGEN || (t.name && !ENERGIETRAEGER.includes(t.name));
+    if (t.name && !ENERGIETRAEGER.includes(t.name) && t.name !== EIGEN) liste.push([t.name, t.name]);
+    return sel(b + '.name', '', liste) + (eigen ? ` <input type="text" class="n" data-b="${b}.name" data-r="1" value="${t.name === EIGEN ? '' : esc(t.name)}" placeholder="Name eingeben">` : '');
+  };
   const kopf = `<tr><th></th><th>Größe</th><th>Zeichen</th><th>Wert</th><th>Einheit</th><th>Quelle ${info('quelle')}</th><th>geprüft ${info('geprueft')}</th><th>Status ${info('status')}</th></tr>`;
   const weg = id => `<button class="btn-icon no-print" data-a="nw-weg" data-art="traeger" data-id="${id}" title="Zeile löschen">×</button>`;
   const tr = N.traeger.map(t => {
     const b = `normwerte.traeger.#${t.id}`;
-    return nwZeile(`Energieträger ${info('traeger')} ${inp(b + '.name', '', 'n', 'placeholder="z. B. Erdgas, Fernwärme"')}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`, 'fp');
+    return nwZeile(`Energieträger ${info('traeger')} ${trName(t, b)}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`, 'fp');
   }).join('');
   const datum = (b, pf) => `<input type="date" data-b="${b}" data-pf="${pf}" value="${esc(hole(b))}">`;
   const per = E.perioden.map((p, i) => {
@@ -1209,6 +1230,7 @@ function aktualisiereRaum() {
   set('raumrw', R.vollstaendig ? rwTabelle(R, false) : '<p class="hinweis klein">Rechenweg erscheint, sobald der Raum vollständig ist.</p>');
 }
 function nachEingabe(el) {
+  traegerAnlegen();
   rechne();
   if (el && el.dataset.r) { render(); return; }
   markiere();
@@ -1503,7 +1525,7 @@ function start() {
     nachEingabe(el);
   };
   main.addEventListener('input', eingabe);
-  main.addEventListener('change', e => { if (e.target.name === 'ansicht') { setzeAnsicht(e.target.value); render(); return; } if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || e.target.type === 'radio' || e.target.type === 'date') eingabe(e); });
+  main.addEventListener('change', e => { if (e.target.name === 'ansicht') { setzeAnsicht(e.target.value); render(); return; } if (e.target.tagName === 'SELECT' || e.target.type === 'checkbox' || e.target.type === 'radio' || e.target.type === 'date' || (e.target.type === 'text' && e.target.dataset.r)) eingabe(e); });
   main.addEventListener('click', e => {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const r = AKTION[b.dataset.a](b.dataset);
