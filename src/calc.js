@@ -597,6 +597,36 @@ function fpVorbelegen(t) {
   t.fp.wert = v[0]; t.fp.quelle = v[1]; t.fp.geprueft = false;
   return true;
 }
+// Vorschläge für den vereinfachten Bedarf – Richtwerte aus dem Gedächtnis (G), prüfbedürftig, überschreibbar.
+// e_g grobe Richtwerte je Anlagentyp (Größenordnung DIN V 4701-10), q_w Pauschalwerte. Keine Standortwerte für G_t (nur Link DWD).
+const BEDARF_VORSCHLAG = {
+  eg: [
+    ['1.10', 'Brennwertkessel (Gas/Öl), neuere Anlage'],
+    ['1.25', 'Niedertemperaturkessel'],
+    ['1.45', 'Konstanttemperaturkessel (alt)'],
+    ['1.05', 'Fern- oder Nahwärme (Übergabestation)'],
+    ['1.30', 'Holzpelletkessel'],
+    ['1.00', 'Strom-Direktheizung'],
+    ['0.40', 'Luft-Wasser-Wärmepumpe (≈ 1 / JAZ 2,5)'],
+    ['0.30', 'Sole- oder Wasser-Wärmepumpe (≈ 1 / JAZ 3,3)']
+  ],
+  qww: [
+    ['20', 'Wohngebäude: Pauschalwert Warmwasser aus den Verbrauchsregeln (Endenergie)'],
+    ['12.5', 'Wohngebäude: Nutzwärme Warmwasser nach DIN V 4701-10 (ohne Anlagenverluste)'],
+    ['0', 'Warmwasser dezentral elektrisch bzw. nicht über die Heizung']
+  ]
+};
+const BEDARF_QUELLE = {
+  eg: 'Richtwert je Anlagentyp (G: Gedächtnis, Größenordnung DIN V 4701-10) – prüfen; besser e_g nach DIN V 4701-10 / DIN V 18599 berechnen, Wärmepumpe: 1 / JAZ',
+  qww: 'Pauschalwert (G: Gedächtnis; Bekanntmachung Regeln Energieverbrauchswerte Wohngebäude bzw. DIN V 4701-10) – prüfen'
+};
+// Vorschlag übernehmen: Wert und Quelle setzen, „geprüft“ nie automatisch
+function bedarfVorschlag(nw, art, wert) {
+  const v = (BEDARF_VORSCHLAG[art] || []).find(x => x[0] === wert);
+  if (!nw || !v) return false;
+  nw.wert = v[0]; nw.quelle = `${v[1]}: ${BEDARF_QUELLE[art]}`; nw.geprueft = false;
+  return true;
+}
 const leerePeriode = () => ({ id: neueId('ep'), von: '', bis: '', kwh: '', ww: '', kf: '', kfQuelle: '', strom: '' });
 function leereEnergie() {
   return { art: '', flaeche: '', flaecheQuelle: '', traegerId: '',
@@ -694,7 +724,7 @@ function energieKennwerte(P, G) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, FP_VORGABE, fpVorbelegen, leereEnergie, leerePeriode, energieKennwerte,
+  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, FP_VORGABE, fpVorbelegen, BEDARF_VORSCHLAG, bedarfVorschlag, leereEnergie, leerePeriode, energieKennwerte,
   NORMSTAND, VERFAHREN, HINWEIS_2017, QUELLE_LAASCH, QUELLE_WBS, formeln, ANGRENZUNG, num, fmt, fmtV, ok, einheitenPruefung, einheitProdukt, EINH,
   leeresProjekt, leererRaum, leereFlaeche, leereTeilflaeche, neueId, raumHatEingaben, entwurfUebernehmen, neuerRaum, raumDuplizieren, raumLoeschen, rechneRaum, rechneGebaeude, bauteilAusWaermeschutz, leseBauteilDatei, FH21_BAUTEILE_KEY, rhModusVon
 };

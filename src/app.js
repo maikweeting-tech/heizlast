@@ -360,6 +360,14 @@ function traegerAnlegen(el) {
   fpVorbelegen(t);
   S.normwerte.traeger.push(t); E.traegerId = t.id;
 }
+// Gradtage (VDI 3807) im Open-Data-Bereich des Deutschen Wetterdienstes
+const DWD_GT_LINK = 'https://opendata.dwd.de/climate_environment/CDC/derived_germany/techn/';
+// Auswahl „Richtwert übernehmen“ für e_g und q_w (Werte G, prüfbedürftig)
+const vorschlagSel = art => `<div><select class="klein" data-b="energie.bedarf.${art}.vorschlag" data-r="1" aria-label="Richtwert übernehmen"><option value="">Richtwert übernehmen (prüfen) …</option>${BEDARF_VORSCHLAG[art].map(([w, t]) => `<option value="${w}">${esc(t)} – ${W(num(w), 2)}</option>`).join('')}</select></div>`;
+function vorschlagAnwenden() {
+  const B = S.energie.bedarf;
+  ['eg', 'qww'].forEach(art => { const n = B[art]; if (n && n.vorschlag) { bedarfVorschlag(n, art, n.vorschlag); delete n.vorschlag; } });
+}
 const traegerName = t => (t.name === EIGEN ? '(eigener Name fehlt)' : t.name || '(ohne Namen)');
 // fehlende Angaben im Energieausweis: Ausweisart, dann nur der gewählte Teil (Verbrauch oder Bedarf)
 function energieFehlt() {
@@ -447,9 +455,9 @@ function rEnergie() {
   <div class="karte"${AW.ausweis === 'bedarf' ? '' : ' hidden'}><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert) ${info('bedarfsausweis')}</h3>
     <p class="hinweis klein">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>); Q<sub>h</sub> = H · G<sub>t20/15</sub> · 24 h / 1000; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub>. Ohne solare und innere Gewinne, ohne Hilfsenergie – liegt deshalb eher zu hoch. Kein Ersatz für DIN V 18599.</p>
     <div class="tabwrap"><table class="tab">${kopf}
-      ${nwZeile('Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)', 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>', 'Gt')}
-      ${nwZeile('Anlagenaufwandszahl Heizung', 'e<sub>g</sub>', '–', 'energie.bedarf.eg', 'energie.bedarf.eg', '<td></td>', 'eg')}
-      ${nwZeile('Warmwasserbedarf (Endenergie)', 'q<sub>w</sub>', 'kWh/(m²·a)', 'energie.bedarf.qww', 'energie.bedarf.qww', '<td></td>', 'qw')}</table></div>
+      ${nwZeile(`Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)<div class="klein"><a href="${DWD_GT_LINK}" target="_blank" rel="noopener">Gradtage beim DWD nachschlagen</a> – Station am Standort, 12 Monate summieren</div>`, 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>', 'Gt')}
+      ${nwZeile('Anlagenaufwandszahl Heizung' + vorschlagSel('eg'), 'e<sub>g</sub>', '–', 'energie.bedarf.eg', 'energie.bedarf.eg', '<td></td>', 'eg')}
+      ${nwZeile('Warmwasserbedarf (Endenergie)' + vorschlagSel('qww'), 'q<sub>w</sub>', 'kWh/(m²·a)', 'energie.bedarf.qww', 'energie.bedarf.qww', '<td></td>', 'qw')}</table></div>
     ${E.art === 'nichtwohn' && E.stichtag === 'ab2027' ? '<p class="hinweis klein">Ab 2027 bekommen Nichtwohngebäude Effizienzklassen A bis G (Anlage 10a GModG). Die App zeigt dafür noch keine Klasse – Grenzen fehlen.</p>' : ''}
     <div data-o="e-bedarf">${energieBedarfHtml(K)}</div></div>`;
 }
@@ -1235,6 +1243,7 @@ function aktualisiereRaum() {
 }
 function nachEingabe(el) {
   traegerAnlegen(el);
+  vorschlagAnwenden();
   rechne();
   if (el && el.dataset.r) { render(); return; }
   markiere();

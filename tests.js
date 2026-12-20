@@ -395,6 +395,15 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   g.name = 'Fernwärme'; C.fpVorbelegen(g); pruefe('f_p-Vorgabe: Wechsel auf Fernwärme leert die Vorgabe', [g.fp.wert, g.fp.quelle].join('|'), '|');
 }
 
+// ── Richtwerte e_g / q_w (G, prüfbedürftig) ──
+{
+  const n = { wert: '', quelle: '', geprueft: true };
+  pruefe('Richtwert e_g: Brennwert 1,10 übernommen, geprüft zurückgesetzt, Quelle mit „prüfen“', [C.bedarfVorschlag(n, 'eg', '1.10'), n.wert, n.geprueft, /prüfen/.test(n.quelle)].join('|'), 'true|1.10|false|true');
+  const q = { wert: '', quelle: '', geprueft: false };
+  pruefe('Richtwert q_w: 0 bei dezentralem Warmwasser', [C.bedarfVorschlag(q, 'qww', '0'), q.wert].join('|'), 'true|0');
+  pruefe('Richtwert: unbekannter Wert → nichts übernommen', C.bedarfVorschlag({ wert: '' }, 'eg', '9'), false);
+}
+
 // ── i-Erklärungen: jeder in app.js verwendete Begriff steht in begriffe.js ──
 {
   const fs = require('fs');
