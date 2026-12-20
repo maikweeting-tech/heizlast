@@ -374,8 +374,8 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   const keys = [...new Set([...app.matchAll(/info\('([A-Za-z_0-9]+)'\)/g)].map(m => m[1]).concat([...app.matchAll(/nwZeile\([^;]*?, '([A-Za-z_0-9]+)'\);?\s*$/gm)].map(m => m[1])))];
   const fehlt = keys.filter(k => !BEGRIFFE[k]);
   pruefe('i-Erklärungen: alle Schlüssel vorhanden (fehlend: ' + (fehlt.join(', ') || 'keine') + ')', fehlt.length, 0);
-  const energie = ['eArt', 'AN', 'NGF', 'flaecheQuelle', 'traeger', 'fp', 'abrZeitraum', 'eVerbrauch', 'eWW', 'klimafaktor', 'kfQuelle', 'bereinigt', 'eStromV', 'eV', 'eEnd', 'eP', 'eStrom', 'effKlasse', 'Hges', 'Qh', 'Gt', 'eg', 'qw'];
-  pruefe('i-Erklärungen Energieausweis: 23 Begriffe, alle im Tab verwendet', energie.filter(k => BEGRIFFE[k] && app.includes(`'${k}'`)).length, 23);
+  const energie = ['eArt', 'AN', 'NGF', 'flaecheQuelle', 'traeger', 'fp', 'abrZeitraum', 'eVerbrauch', 'eWW', 'klimafaktor', 'kfQuelle', 'bereinigt', 'eStromV', 'eV', 'eEnd', 'eP', 'eStrom', 'effKlasse', 'Hges', 'Qh', 'Gt', 'eg', 'qw', 'verbrauchsausweis', 'bedarfsausweis', 'status', 'energieskala'];
+  pruefe('i-Erklärungen Energieausweis: 27 Begriffe, alle im Tab verwendet', energie.filter(k => BEGRIFFE[k] && app.includes(`'${k}'`)).length, 27);
 }
 
 // ── Testfall 4: Einheitenkontrolle ─────────────────────────────────────────

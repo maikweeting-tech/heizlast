@@ -1176,6 +1176,10 @@ const BEGRIFFE = {
   Qh: { z: 'Q_h', n: 'Jahres-Heizwärmebedarf (vereinfacht)', e: 'kWh/a', t: 'Wärme, die die Heizflächen im Jahr an die Räume abgeben müssen: Q_h = H · G_t20/15 · 24 h / 1000. Ohne solare und innere Gewinne – liegt deshalb eher zu hoch. Kein Ersatz für DIN V 18599.' },
   Gt: { z: 'G_t20/15', n: 'Gradtagzahl', e: 'Kd/a', t: 'Summe über alle Heiztage (Tagesmittel unter der Heizgrenze 15 °C) von (20 °C − Tagesmittel der Außentemperatur). Je kälter der Standort, desto größer. Quelle z. B. DWD oder VDI 3807 (prüfen), mit Standort und Zeitraum angeben.' },
   eg: { z: 'e_g', n: 'Anlagenaufwandszahl Heizung', e: '–', t: 'Verhältnis Endenergie zu Heizwärme: erfasst die Verluste von Übergabe, Verteilung, Speicherung und Erzeugung. Größer 1 bei Kesseln (Verluste), kleiner 1 bei Wärmepumpen (die Umweltwärme zählt nicht als Endenergie). Aus DIN V 4701-10 bzw. DIN V 18599 oder Planung – mit Quelle, prüfen.' },
+  verbrauchsausweis: { z: '', n: 'Verbrauchsausweis', e: '', t: 'Energieausweis auf Grundlage des gemessenen Verbrauchs (Abrechnungen von mindestens drei Jahren, klimabereinigt). Einfach zu erstellen, hängt aber vom Nutzerverhalten ab. Bei Wohngebäuden mit weniger als fünf Wohnungen und Bauantrag vor dem 01.11.1977 ist in der Regel ein Bedarfsausweis Pflicht, wenn der Wärmeschutz von 1977 nicht erreicht wird (GEG § 80, prüfen).' },
+  bedarfsausweis: { z: '', n: 'Bedarf (vereinfacht)', e: '', t: 'Ein echter Bedarfsausweis berechnet den Energiebedarf aus Gebäudehülle und Anlagentechnik nach DIN V 18599 unter Normrandbedingungen – unabhängig vom Nutzer. Diese App schätzt den Bedarf nur aus der Heizlast über die Gradtagzahl: als Lern- und Plausibilitätswert, nicht als Bedarfsausweis.' },
+  status: { z: '', n: 'Status', e: '', t: '„Wert fehlt“: keine Zahl eingetragen. „Quelle fehlt“: Zahl ohne Fundstelle. „prüfen“: Wert und Quelle vorhanden, aber noch nicht als geprüft abgehakt. „✓ geprüft“: geht in die Rechnung ein.' },
+  energieskala: { z: '', n: 'Farbskala', e: 'kWh/(m²·a)', t: 'Zeigt, wo der Kennwert liegt. Wohngebäude: Bänder der Effizienzklassen A+ bis H (Grenzen siehe Hinweis darunter, prüfen). Nichtwohngebäude: grün bis rot ohne Klassen, mit Marke für den Vergleichswert der Gebäudekategorie.' },
   qw: { z: 'q_w', n: 'Warmwasserbedarf (Endenergie)', e: 'kWh/(m²·a)', t: 'Endenergie für Warmwasser je m² und Jahr, wird pauschal zum Heizanteil addiert. Wert mit Quelle (z. B. Pauschalwert nach Nutzung aus DIN V 18599-10 bzw. DIN V 4701-10, prüfen).' }
 };
 if (typeof module !== 'undefined') module.exports = { BEGRIFFE };
@@ -1693,11 +1697,11 @@ function energieSkala(wert, art, vergleich) {
 function rEnergie() {
   const E = S.energie, N = S.normwerte, K = energieK(), V = K.verbrauch;
   const trOpts = [['', '— Energieträger wählen —']].concat(N.traeger.map(t => [t.id, `${t.name || '(ohne Namen)'} – f_p ${nwText(t.fp, 2, '')}`]));
-  const kopf = `<tr><th></th><th>Größe</th><th>Zeichen</th><th>Wert</th><th>Einheit</th><th>Quelle ${info('quelle')}</th><th>geprüft</th><th>Status</th></tr>`;
+  const kopf = `<tr><th></th><th>Größe</th><th>Zeichen</th><th>Wert</th><th>Einheit</th><th>Quelle ${info('quelle')}</th><th>geprüft ${info('geprueft')}</th><th>Status ${info('status')}</th></tr>`;
   const weg = id => `<button class="btn-icon no-print" data-a="nw-weg" data-art="traeger" data-id="${id}" title="Zeile löschen">×</button>`;
   const tr = N.traeger.map(t => {
     const b = `normwerte.traeger.#${t.id}`;
-    return nwZeile(`Energieträger ${inp(b + '.name', '', 'n', 'placeholder="z. B. Erdgas, Fernwärme"')}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`, 'fp');
+    return nwZeile(`Energieträger ${info('traeger')} ${inp(b + '.name', '', 'n', 'placeholder="z. B. Erdgas, Fernwärme"')}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`, 'fp');
   }).join('');
   const datum = (b, pf) => `<input type="date" data-b="${b}" data-pf="${pf}" value="${esc(hole(b))}">`;
   const per = E.perioden.map((p, i) => {
@@ -1718,12 +1722,12 @@ function rEnergie() {
     <label class="feld">Energieträger für Heizung und Warmwasser ${info('traeger')} ${sel('energie.traegerId', 'energie.traegerId', trOpts)}</label>
     <div class="tabwrap"><table class="tab">${kopf}${tr}</table></div>
     <button class="btn btn-klein" style="margin-top:8px" data-a="nw-neu" data-art="traeger">+ Energieträger</button></div>
-  <div class="karte"><h3>Verbrauchsausweis</h3>
+  <div class="karte"><h3>Verbrauchsausweis ${info('verbrauchsausweis')}</h3>
     <p class="hinweis klein">Je Zeile ein Abrechnungsjahr (12 Monate). Verbrauch als Endenergie in kWh (Gas: m³ · Brennwert aus der Abrechnung). Heizanteil = Verbrauch − Warmwasser, bereinigt mit dem Klimafaktor; Warmwasser bleibt unbereinigt.</p>
     <div class="tabwrap"><table class="tab"><tr><th>#</th><th>Abrechnungszeitraum ${info('abrZeitraum')}</th><th class="zahl">Verbrauch Heizung + WW ${info('eVerbrauch')}<br>kWh</th><th class="zahl">davon Warmwasser ${info('eWW')}<br>kWh</th><th class="zahl">Klimafaktor ${info('klimafaktor')}<br>–</th><th>Quelle Klimafaktor ${info('kfQuelle')}</th><th class="zahl">bereinigt ${info('bereinigt')}<br>kWh</th>${E.art === 'nichtwohn' ? `<th class="zahl">Strom (optional) ${info('eStromV')}<br>kWh</th>` : ''}</tr>${per}</table></div>
     <div class="tabwrap" style="margin-top:10px"><table class="tab">${kopf}${vglZeile}</table></div>
     <div data-o="e-verbrauch">${energieVerbrauchHtml(K)}</div></div>
-  <div class="karte"><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert)</h3>
+  <div class="karte"><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert) ${info('bedarfsausweis')}</h3>
     <p class="hinweis klein">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>); Q<sub>h</sub> = H · G<sub>t20/15</sub> · 24 h / 1000; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub>. Ohne solare und innere Gewinne, ohne Hilfsenergie – liegt deshalb eher zu hoch. Kein Ersatz für DIN V 18599.</p>
     <div class="tabwrap"><table class="tab">${kopf}
       ${nwZeile('Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)', 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>', 'Gt')}
@@ -1739,14 +1743,14 @@ function energieVerbrauchHtml(K) {
   const V = K.verbrauch, art = S.energie.art;
   if (!V.vollstaendig) return eFehl(V.fehlt, 'Verbrauchsausweis');
   return `<div class="ergebnis">${eKw('Endenergiekennwert e<sub>End</sub>', V.eEnd, 'eEnd')}${eKw('Primärenergiekennwert e<sub>P</sub>', V.ePrim, 'eP')}${ok(V.eStrom) ? eKw('Stromkennwert', V.eStrom, 'eStrom') : ''}${eKlasse(V.klasse)}</div>
-    ${energieSkala(V.eEnd, art, K.vergleich)}${eKlHinweis()}
+    <div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(V.eEnd, art, K.vergleich)}${eKlHinweis()}
     <p class="hinweis klein">e<sub>End</sub> = Σ (Heizanteil · Klimafaktor + Warmwasser) / (${V.n} Jahre · ${W(K.A, 1)} m²); e<sub>P</sub> = e<sub>End</sub> · f<sub>p</sub> = ${W(V.eEnd, 1)} · ${W(K.fp, 2)}.</p>`;
 }
 function energieBedarfHtml(K) {
   const B = K.bedarf;
   if (!B.vollstaendig) return eFehl(B.fehlt, 'Bedarf');
   return `<div class="ergebnis"><div>H ${info('Hges')}<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub> ${info('Qh')}<b>${W(B.Qh, 0)} kWh/a</b></div>${eKw('Endenergie', B.eEnd, 'eEnd')}${eKw('Primärenergie', B.ePrim, 'eP')}${eKlasse(B.klasse)}</div>
-    ${energieSkala(B.eEnd, S.energie.art, K.vergleich)}${eKlHinweis()}`;
+    <div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(B.eEnd, S.energie.art, K.vergleich)}${eKlHinweis()}`;
 }
 // Kurzbeschreibung für den Ausdruck: Absätze (Leerzeile) und Zeilenumbrüche bleiben, **fett** wird fett
 function beschreibungHtml(t) {
