@@ -24,7 +24,7 @@ const teile = {
   '/*CSS*/': lies('src/app.css'),
   '/*VENDOR*/': js(lies('vendor/xlsx.mini.min.js')) + '\n' + js(lies('vendor/html2canvas.min.js')),
   '/*WS*/': wsJs,
-  '/*CALC*/': js(lies('src/calc.js')) + '\n' + js(lies('src/begriffe.js')) + '\n' + js(lies('src/schnitt.js').replace(/^'use strict';$/m, '')),
+  '/*CALC*/': js(lies('src/calc.js')) + '\n' + js(lies('src/gradtage.js').replace(/^'use strict';$/m, '')) + '\n' + js(lies('src/begriffe.js')) + '\n' + js(lies('src/schnitt.js').replace(/^'use strict';$/m, '')),
   // Beispielprojekt für die Startseite (Prüfrechnung wbs-Musterbeispiel)
   '/*APP*/': 'const BEISPIEL_WBS = ' + JSON.stringify(JSON.parse(lies('pruefung/referenz_wbs_efh.json'))).replace(/<\/script/gi, '<\\/script') + ';\n' + js(lies('src/app.js'))
 };

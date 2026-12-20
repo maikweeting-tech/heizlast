@@ -403,6 +403,18 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   pruefe('Richtwert q_w: 0 bei dezentralem Warmwasser', [C.bedarfVorschlag(q, 'qww', '0'), q.wert].join('|'), 'true|0');
   pruefe('Richtwert: unbekannter Wert → nichts übernommen', C.bedarfVorschlag({ wert: '' }, 'eg', '9'), false);
 }
+// ── Gradtagzahlen G_t20/15 je Station (IWU, prüfbedürftig) ──
+{
+  const GT = require('./src/gradtage.js');
+  const p = GT.GRADTAGE.find(z => z[0] === 3987);
+  // Potsdam, IWU-Monatsmittel 2006–2025: HT15 = 31; 28,2; 30,8; 25,8; 17,8; 5,2; 2; 2,5; 14,8; 28,5; 30; 31 (Σ 247,6 ≈ 248 d)
+  // θ = 1,1; 2,2; 5,2; 9,2; 11,8; 13,2; 14,3; 14; 12,7; 9,7; 5,6; 2,6 °C → Σ HT·(20−θ) = 585,9+502,0+455,8+278,6+146,0+35,4+11,4+15,0+108,0+293,6+432,0+539,4 = 3403,1 → 3403 Kd/a
+  pruefe('G_t Potsdam (ID 3987) = Σ HT15·(20−θ) ≈ 3403 Kd/a, 248 Heiztage, Mittel 2006–2025', p && p.slice(3).join('|'), '3403|248|2006|2025');
+  pruefe('G_t-Tabelle: über 400 Stationen, alle Werte 2000…9000 Kd/a (Zugspitze ≈ 8518)', GT.GRADTAGE.length > 400 && GT.GRADTAGE.every(z => z[3] > 2000 && z[3] < 9000), true);
+  const n = { wert: '', quelle: '', geprueft: true };
+  pruefe('G_t übernehmen: Wert 3403, geprüft zurückgesetzt, Quelle mit IWU, Station, Zeitraum, „prüfen“', [C.gradtagUebernehmen(n, p, GT.GRADTAGE_STAND), n.wert, n.geprueft, /IWU.*Potsdam.*ID 3987.*2006–2025.*prüfen/.test(n.quelle)].join('|'), 'true|3403|false|true');
+  pruefe('G_t übernehmen: ungültige Zeile → nichts übernommen', C.gradtagUebernehmen({ wert: '' }, null, ''), false);
+}
 
 // ── i-Erklärungen: jeder in app.js verwendete Begriff steht in begriffe.js ──
 {

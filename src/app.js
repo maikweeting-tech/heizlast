@@ -368,8 +368,16 @@ const GT_LINKS = [
 ];
 // Auswahl „Richtwert übernehmen“ für e_g und q_w (Werte G, prüfbedürftig)
 const vorschlagSel = art => `<div><select class="klein" data-b="energie.bedarf.${art}.vorschlag" data-r="1" aria-label="Richtwert übernehmen"><option value="">Richtwert übernehmen (prüfen) …</option>${BEDARF_VORSCHLAG[art].map(([w, t]) => `<option value="${w}">${esc(t)} – ${W(num(w), 2)}</option>`).join('')}</select></div>`;
+// Auswahl G_t20/15 je DWD-Station (IWU), nach Bundesland gruppiert
+function gradtagSel() {
+  if (typeof GRADTAGE === 'undefined') return '';
+  const gr = {};
+  GRADTAGE.forEach(z => (gr[z[2]] = gr[z[2]] || []).push(z));
+  return `<div><select class="klein" data-b="energie.bedarf.gt.station" data-r="1" aria-label="Station wählen"><option value="">Station wählen (IWU, Mittel ${GRADTAGE[0][5]}–${GRADTAGE[0][6]}, prüfen) …</option>${Object.keys(gr).map(l => `<optgroup label="${esc(l)}">${gr[l].map(z => `<option value="${z[0]}">${esc(z[1])} – ${W(z[3], 0)} Kd/a</option>`).join('')}</optgroup>`).join('')}</select></div>`;
+}
 function vorschlagAnwenden() {
   const B = S.energie.bedarf;
+  if (B.gt && B.gt.station) { const z = typeof GRADTAGE !== 'undefined' && GRADTAGE.find(x => String(x[0]) === String(B.gt.station)); if (z) gradtagUebernehmen(B.gt, z, GRADTAGE_STAND); delete B.gt.station; }
   ['eg', 'qww'].forEach(art => { const n = B[art]; if (n && n.vorschlag) { bedarfVorschlag(n, art, n.vorschlag); delete n.vorschlag; } });
 }
 const traegerName = t => (t.name === EIGEN ? '(eigener Name fehlt)' : t.name || '(ohne Namen)');
@@ -459,7 +467,7 @@ function rEnergie() {
   <div class="karte"${AW.ausweis === 'bedarf' ? '' : ' hidden'}><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert) ${info('bedarfsausweis')}</h3>
     <p class="hinweis klein">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>); Q<sub>h</sub> = H · G<sub>t20/15</sub> · 24 h / 1000; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub>. Ohne solare und innere Gewinne, ohne Hilfsenergie – liegt deshalb eher zu hoch. Kein Ersatz für DIN V 18599.</p>
     <div class="tabwrap"><table class="tab">${kopf}
-      ${nwZeile(`Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)<div class="klein">Wert nachschlagen: ${GT_LINKS.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}<br>Mittel mehrerer Jahre nehmen, Ort und Zeitraum als Quelle eintragen.</div>`, 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>', 'Gt')}
+      ${nwZeile(`Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)${gradtagSel()}<div class="klein">Oder nachschlagen: ${GT_LINKS.map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t}</a>`).join(' · ')}<br>Mittel mehrerer Jahre nehmen, Ort und Zeitraum als Quelle eintragen.</div>`, 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>', 'Gt')}
       ${nwZeile('Anlagenaufwandszahl Heizung' + vorschlagSel('eg'), 'e<sub>g</sub>', '–', 'energie.bedarf.eg', 'energie.bedarf.eg', '<td></td>', 'eg')}
       ${nwZeile('Warmwasserbedarf (Endenergie)' + vorschlagSel('qww'), 'q<sub>w</sub>', 'kWh/(m²·a)', 'energie.bedarf.qww', 'energie.bedarf.qww', '<td></td>', 'qw')}</table></div>
     ${E.art === 'nichtwohn' && E.stichtag === 'ab2027' ? '<p class="hinweis klein">Ab 2027 bekommen Nichtwohngebäude Effizienzklassen A bis G (Anlage 10a GModG). Die App zeigt dafür noch keine Klasse – Grenzen fehlen.</p>' : ''}
