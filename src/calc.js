@@ -578,10 +578,48 @@ const energieKlasse = e => (ok(e) ? ENERGIEKLASSEN.find(([, g]) => e < g)[0] : '
 const leerePeriode = () => ({ id: neueId('ep'), von: '', bis: '', kwh: '', ww: '', kf: '', kfQuelle: '', strom: '' });
 function leereEnergie() {
   return { art: '', flaeche: '', flaecheQuelle: '', traegerId: '',
+    // Ausweisart: Anlass, Stichtag, Wohneinheiten, Bauantrag vor 01.11.1977, WSchV-1977-Niveau, Wahl bei Wahlrecht
+    anlass: '', stichtag: '', we: '', ba77: '', wschv77: '', ausweis: '',
     perioden: [leerePeriode(), leerePeriode(), leerePeriode()],
     vergleich: leerNW(),
     bedarf: { gt: leerNW(), eg: leerNW(), qww: leerNW() } };
 }
+// Welche Ausweisart ist zulässig? Regeln aus dem Gedächtnis bzw. Nutzer-Ausarbeitung GEG→GModG (Abschn. 6.2) – alle prüfbedürftig.
+// Ergebnis: pflicht 'bedarf' | '' (Wahlrecht) | null (Angaben fehlen); ausweis = tatsächlich gezeigter Teil.
+const AUSWEIS_QUELLEN = {
+  neubau: 'GEG § 80 Abs. 1 (Neubau, Erweiterung) – prüfen',
+  nwg27: 'GModG ab 01.01.2027: Nichtwohngebäude nur Bedarfsausweis (Ausarbeitung GEG→GModG, Abschn. 6.2) – prüfen',
+  wg77: 'GEG § 80 Abs. 3 (Wohngebäude < 5 Wohnungen, Bauantrag vor 01.11.1977, WSchV 1977 nicht erreicht) – prüfen',
+  wahl: 'GEG § 80 Abs. 3 (Wahlrecht Bedarfs- oder Verbrauchsausweis) – prüfen'
+};
+function ausweisRegel(E) {
+  const fehlt = [];
+  const f = (bed, pfad, text) => { if (!bed) fehlt.push({ pfad, text }); return bed; };
+  f(E.art === 'wohn' || E.art === 'nichtwohn', 'energie.art', 'Gebäudeart wählen');
+  f(['neubau', 'bestand', 'aushang'].includes(E.anlass), 'energie.anlass', 'Anlass des Ausweises wählen');
+  const raus = (pflicht, grund, quelle) => {
+    const ausweis = pflicht === 'bedarf' ? 'bedarf' : (pflicht === '' && ['verbrauch', 'bedarf'].includes(E.ausweis) ? E.ausweis : '');
+    if (pflicht === '' && !ausweis) fehlt.push({ pfad: 'energie.ausweis', text: 'Wahlrecht: Verbrauchs- oder Bedarfsausweis wählen' });
+    return { pflicht, ausweis, grund, quelle, fehlt };
+  };
+  if (fehlt.length) return raus(null, '', '');
+  if (E.anlass === 'neubau') return raus('bedarf', 'Neubau oder Erweiterung: Der Ausweis beruht auf dem berechneten Bedarf – Verbrauchsdaten gibt es noch nicht.', AUSWEIS_QUELLEN.neubau);
+  if (E.art === 'nichtwohn') {
+    if (!f(['bis2026', 'ab2027'].includes(E.stichtag), 'energie.stichtag', 'Ausstellungsdatum (bis 31.12.2026 / ab 01.01.2027) wählen')) return raus(null, '', '');
+    if (E.stichtag === 'ab2027') return raus('bedarf', 'Nichtwohngebäude ab 01.01.2027: nur noch Bedarfsausweis (Effizienzklassen A bis G, Anlage 10a GModG). Gilt auch für gemischt genutzte Gebäude.', AUSWEIS_QUELLEN.nwg27);
+    return raus('', 'Nichtwohngebäude, Ausstellung bis 31.12.2026: Wahlrecht zwischen Bedarfs- und Verbrauchsausweis.', AUSWEIS_QUELLEN.wahl);
+  }
+  if (!f(['unter5', 'ab5'].includes(E.we), 'energie.we', 'Anzahl der Wohnungen wählen')) return raus(null, '', '');
+  if (E.we === 'unter5') {
+    if (!f(['ja', 'nein'].includes(E.ba77), 'energie.ba77', 'Bauantrag vor dem 01.11.1977? wählen')) return raus(null, '', '');
+    if (E.ba77 === 'ja') {
+      if (!f(['ja', 'nein'].includes(E.wschv77), 'energie.wschv77', 'Wärmeschutz auf Niveau der WSchV 1977? wählen')) return raus(null, '', '');
+      if (E.wschv77 === 'nein') return raus('bedarf', 'Wohngebäude mit weniger als 5 Wohnungen, Bauantrag vor dem 01.11.1977 und Wärmeschutz unter dem Niveau der WSchV 1977: Bedarfsausweis ist Pflicht.', AUSWEIS_QUELLEN.wg77);
+    }
+  }
+  return raus('', 'Wohngebäude im Bestand: Wahlrecht zwischen Bedarfs- und Verbrauchsausweis.', AUSWEIS_QUELLEN.wahl);
+}
+
 // Verbrauchskennwert: Heizanteil mit Klimafaktor bereinigt, Warmwasser unbereinigt, Mittel über die Perioden (je 12 Monate)
 // Bedarf (vereinfacht, Gradtagzahlverfahren): H = (Φ_HL,Geb − Σ Φ_RH) / (20 °C − θ_e); Q_h = H · G_t20/15 · 24 h / 1000
 function energieKennwerte(P, G) {
@@ -634,7 +672,7 @@ function energieKennwerte(P, G) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, leereEnergie, leerePeriode, energieKennwerte,
+  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, leereEnergie, leerePeriode, energieKennwerte,
   NORMSTAND, VERFAHREN, HINWEIS_2017, QUELLE_LAASCH, QUELLE_WBS, formeln, ANGRENZUNG, num, fmt, fmtV, ok, einheitenPruefung, einheitProdukt, EINH,
   leeresProjekt, leererRaum, leereFlaeche, leereTeilflaeche, neueId, raumHatEingaben, entwurfUebernehmen, neuerRaum, raumDuplizieren, raumLoeschen, rechneRaum, rechneGebaeude, bauteilAusWaermeschutz, leseBauteilDatei, FH21_BAUTEILE_KEY, rhModusVon
 };

@@ -343,6 +343,34 @@ function energieG() {
   return { geb: G.geb, te: st ? num(st.te.wert) : NaN };
 }
 const energieK = () => energieKennwerte(S, energieG());
+const energieAW = () => ausweisRegel(S.energie);
+// fehlende Angaben im Energieausweis: Ausweisart, dann nur der gewählte Teil (Verbrauch oder Bedarf)
+function energieFehlt() {
+  const A = energieAW();
+  if (!A.ausweis) return A.fehlt;
+  const K = energieK();
+  return A.fehlt.concat(A.ausweis === 'verbrauch' ? K.verbrauch.fehlt : K.bedarf.fehlt);
+}
+function rAusweisart(E, A) {
+  const ja = [['', '— wählen —'], ['ja', 'ja'], ['nein', 'nein']];
+  const fragen = [`<label class="feld">Gebäudeart ${info('eArt')} ${sel('energie.art', 'energie.art', [['', '— wählen —'], ['wohn', 'Wohngebäude'], ['nichtwohn', 'Nichtwohngebäude (z. B. Kita, Büro, gemischt genutzt)']])}</label>`,
+    `<label class="feld">Anlass ${info('eAnlass')} ${sel('energie.anlass', 'energie.anlass', [['', '— wählen —'], ['neubau', 'Neubau oder Erweiterung'], ['bestand', 'Verkauf, Vermietung, Verpachtung, Leasing'], ['aushang', 'Aushang in öffentlichen Gebäuden']])}</label>`,
+    `<label class="feld">Ausstellung ${info('eStichtag')} ${sel('energie.stichtag', 'energie.stichtag', [['', '— wählen —'], ['bis2026', 'bis 31.12.2026 (GEG 2024)'], ['ab2027', 'ab 01.01.2027 (GModG)']])}</label>`];
+  if (E.art === 'wohn' && E.anlass && E.anlass !== 'neubau') {
+    fragen.push(`<label class="feld">Wohnungen im Gebäude ${info('eWE')} ${sel('energie.we', 'energie.we', [['', '— wählen —'], ['unter5', 'weniger als 5'], ['ab5', '5 oder mehr']])}</label>`);
+    if (E.we === 'unter5') fragen.push(`<label class="feld">Bauantrag vor dem 01.11.1977? ${info('eBa77')} ${sel('energie.ba77', 'energie.ba77', ja)}</label>`);
+    if (E.we === 'unter5' && E.ba77 === 'ja') fragen.push(`<label class="feld">Wärmeschutz mindestens auf Niveau der WSchV 1977? ${info('eWschv77')} ${sel('energie.wschv77', 'energie.wschv77', ja)}</label>`);
+  }
+  let erg = '';
+  if (A.pflicht === 'bedarf') erg = `<div class="ausweis-erg pflicht"><b>Bedarfsausweis ist Pflicht.</b> ${esc(A.grund)}<div class="klein">Fundstelle: ${esc(A.quelle)}</div></div>`;
+  else if (A.pflicht === '') erg = `<div class="ausweis-erg wahl"><b>Wahlrecht.</b> ${esc(A.grund)}<div class="klein">Fundstelle: ${esc(A.quelle)}</div>
+      <label class="feld" style="margin-top:8px">Welchen Ausweis rechnen? ${info('eWahl')} ${sel('energie.ausweis', 'energie.ausweis', [['', '— wählen —'], ['verbrauch', 'Verbrauchsausweis'], ['bedarf', 'Bedarfsausweis (hier vereinfacht)']])}</label></div>`;
+  else erg = '<p class="hinweis klein">Erst die Fragen beantworten – danach zeigt die App, welcher Ausweis zulässig ist, und nur den passenden Teil.</p>';
+  const aushang = E.anlass === 'aushang' ? `<p class="hinweis klein">Aushangpflicht (GEG § 80 Abs. 6 und 7, prüfen): Gebäude mit behördlicher Nutzung über 250 m² Nutzfläche sowie Gebäude mit starkem Publikumsverkehr über 500 m², wenn ein Ausweis vorliegt.</p>` : '';
+  return `<div class="karte"><h3>Welcher Ausweis? ${info('eAusweisart')}</h3>
+    <div class="reihe drei">${fragen.join('')}</div>${erg}${aushang}
+    <p class="hinweis klein"><span class="pruefen" style="display:inline">Regeln aus dem Gedächtnis bzw. aus deiner Ausarbeitung GEG → GModG – gegen den Gesetzestext prüfen.</span></p></div>`;
+}
 // Farbskala: Wohngebäude mit Effizienzklassen, Nichtwohngebäude mit Vergleichswert
 function energieSkala(wert, art, vergleich) {
   if (!ok(wert)) return '';
@@ -359,13 +387,13 @@ function energieSkala(wert, art, vergleich) {
     <div class="es-achse"><span>0</span><span>${W(max, 0)} kWh/(m²·a)</span></div></div>`;
 }
 function rEnergie() {
-  const E = S.energie, N = S.normwerte, K = energieK(), V = K.verbrauch;
+  const E = S.energie, N = S.normwerte, K = energieK(), V = K.verbrauch, AW = energieAW();
   const trOpts = [['', '— Energieträger wählen —']].concat(N.traeger.map(t => [t.id, `${t.name || '(ohne Namen)'} – f_p ${nwText(t.fp, 2, '')}`]));
-  const kopf = `<tr><th></th><th>Größe</th><th>Zeichen</th><th>Wert</th><th>Einheit</th><th>Quelle ${info('quelle')}</th><th>geprüft</th><th>Status</th></tr>`;
+  const kopf = `<tr><th></th><th>Größe</th><th>Zeichen</th><th>Wert</th><th>Einheit</th><th>Quelle ${info('quelle')}</th><th>geprüft ${info('geprueft')}</th><th>Status ${info('status')}</th></tr>`;
   const weg = id => `<button class="btn-icon no-print" data-a="nw-weg" data-art="traeger" data-id="${id}" title="Zeile löschen">×</button>`;
   const tr = N.traeger.map(t => {
     const b = `normwerte.traeger.#${t.id}`;
-    return nwZeile(`Energieträger ${inp(b + '.name', '', 'n', 'placeholder="z. B. Erdgas, Fernwärme"')}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`);
+    return nwZeile(`Energieträger ${info('traeger')} ${inp(b + '.name', '', 'n', 'placeholder="z. B. Erdgas, Fernwärme"')}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`, 'fp');
   }).join('');
   const datum = (b, pf) => `<input type="date" data-b="${b}" data-pf="${pf}" value="${esc(hole(b))}">`;
   const per = E.perioden.map((p, i) => {
@@ -375,46 +403,47 @@ function rEnergie() {
       <td>${inp(b + '.kfQuelle', pf + '.kfQuelle', 'q', 'placeholder="DWD, PLZ, Zeitraum"')}</td>
       <td class="zahl" data-o="ep:${p.id}">${ok(R.bereinigt) ? W(R.bereinigt, 0) : '–'}</td>${E.art === 'nichtwohn' ? `<td>${inp(b + '.strom', '')}</td>` : ''}</tr>`;
   }).join('');
-  const vglZeile = nwZeile(E.art === 'wohn' ? 'Vergleichswert (zur Einordnung)' : 'Vergleichswert Heizung + Warmwasser für die Gebäudekategorie', 'e<sub>V</sub>', 'kWh/(m²·a)', 'energie.vergleich', 'energie.vergleich', '<td></td>');
+  const vglZeile = nwZeile(E.art === 'wohn' ? 'Vergleichswert (zur Einordnung)' : 'Vergleichswert Heizung + Warmwasser für die Gebäudekategorie', 'e<sub>V</sub>', 'kWh/(m²·a)', 'energie.vergleich', 'energie.vergleich', '<td></td>', 'eV');
   return `<div class="karte"><h2>Energieausweis – Lern- und Vorplanungswerkzeug</h2>
     <p class="hinweis">Zwei Arten: Der <b>Verbrauchsausweis</b> wertet die gemessenen Verbräuche dreier Jahre aus, der Heizanteil wird mit dem Klimafaktor des Deutschen Wetterdienstes auf ein Normjahr umgerechnet. Der <b>Bedarfsausweis</b> berechnet den Energiebedarf aus Gebäude und Anlagentechnik – bei Nichtwohngebäuden nach DIN V 18599 (Zonen, Heizung, Warmwasser, Beleuchtung, Lüftung, Kühlung). Diese App rechnet den Bedarf nur <b>vereinfacht</b> aus der Heizlast über die Gradtagzahl – als Lernwert, nicht als Bedarfsausweis.
     Kein amtlicher Energieausweis: Ausstellen dürfen nur Berechtigte; ab 2027 ändert das GModG Form und Inhalt (Ausweise bis 31.12.2026 gelten zehn Jahre).</p></div>
-  <div class="karte"><h3>Grunddaten</h3>
-    <div class="reihe drei"><label class="feld">Gebäudeart ${sel('energie.art', 'energie.art', [['', '— wählen —'], ['wohn', 'Wohngebäude'], ['nichtwohn', 'Nichtwohngebäude (z. B. Kita)']])}</label>
-      ${feld(E.art === 'wohn' ? 'Gebäudenutzfläche A<sub>N</sub>' : 'Bezugsfläche (Nettogrundfläche)', 'energie.flaeche', 'energie.flaeche', 'm²', 'z')}
-      ${feld('Quelle der Fläche', 'energie.flaecheQuelle', 'energie.flaecheQuelle', '', 't', 'placeholder="z. B. Flächenberechnung DIN 277, Plan …"')}</div>
-    <label class="feld">Energieträger für Heizung und Warmwasser ${sel('energie.traegerId', 'energie.traegerId', trOpts)}</label>
+  ${rAusweisart(E, AW)}
+  <div class="karte"${AW.ausweis ? '' : ' hidden'}><h3>Grunddaten</h3>
+    <div class="reihe">${feld(E.art === 'wohn' ? 'Gebäudenutzfläche A<sub>N</sub> ' + info('AN') : 'Bezugsfläche (Nettogrundfläche) ' + info('NGF'), 'energie.flaeche', 'energie.flaeche', 'm²', 'z')}
+      ${feld('Quelle der Fläche ' + info('flaecheQuelle'), 'energie.flaecheQuelle', 'energie.flaecheQuelle', '', 't', 'placeholder="z. B. Flächenberechnung DIN 277, Plan …"')}</div>
+    <label class="feld">Energieträger für Heizung und Warmwasser ${info('traeger')} ${sel('energie.traegerId', 'energie.traegerId', trOpts)}</label>
     <div class="tabwrap"><table class="tab">${kopf}${tr}</table></div>
     <button class="btn btn-klein" style="margin-top:8px" data-a="nw-neu" data-art="traeger">+ Energieträger</button></div>
-  <div class="karte"><h3>Verbrauchsausweis</h3>
+  <div class="karte"${AW.ausweis === 'verbrauch' ? '' : ' hidden'}><h3>Verbrauchsausweis ${info('verbrauchsausweis')}</h3>
     <p class="hinweis klein">Je Zeile ein Abrechnungsjahr (12 Monate). Verbrauch als Endenergie in kWh (Gas: m³ · Brennwert aus der Abrechnung). Heizanteil = Verbrauch − Warmwasser, bereinigt mit dem Klimafaktor; Warmwasser bleibt unbereinigt.</p>
-    <div class="tabwrap"><table class="tab"><tr><th>#</th><th>Abrechnungszeitraum</th><th class="zahl">Verbrauch Heizung + WW<br>kWh</th><th class="zahl">davon Warmwasser<br>kWh</th><th class="zahl">Klimafaktor<br>–</th><th>Quelle Klimafaktor</th><th class="zahl">bereinigt<br>kWh</th>${E.art === 'nichtwohn' ? '<th class="zahl">Strom (optional)<br>kWh</th>' : ''}</tr>${per}</table></div>
+    <div class="tabwrap"><table class="tab"><tr><th>#</th><th>Abrechnungszeitraum ${info('abrZeitraum')}</th><th class="zahl">Verbrauch Heizung + WW ${info('eVerbrauch')}<br>kWh</th><th class="zahl">davon Warmwasser ${info('eWW')}<br>kWh</th><th class="zahl">Klimafaktor ${info('klimafaktor')}<br>–</th><th>Quelle Klimafaktor ${info('kfQuelle')}</th><th class="zahl">bereinigt ${info('bereinigt')}<br>kWh</th>${E.art === 'nichtwohn' ? `<th class="zahl">Strom (optional) ${info('eStromV')}<br>kWh</th>` : ''}</tr>${per}</table></div>
     <div class="tabwrap" style="margin-top:10px"><table class="tab">${kopf}${vglZeile}</table></div>
     <div data-o="e-verbrauch">${energieVerbrauchHtml(K)}</div></div>
-  <div class="karte"><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert)</h3>
+  <div class="karte"${AW.ausweis === 'bedarf' ? '' : ' hidden'}><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert) ${info('bedarfsausweis')}</h3>
     <p class="hinweis klein">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>); Q<sub>h</sub> = H · G<sub>t20/15</sub> · 24 h / 1000; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub>. Ohne solare und innere Gewinne, ohne Hilfsenergie – liegt deshalb eher zu hoch. Kein Ersatz für DIN V 18599.</p>
     <div class="tabwrap"><table class="tab">${kopf}
-      ${nwZeile('Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)', 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>')}
-      ${nwZeile('Anlagenaufwandszahl Heizung', 'e<sub>g</sub>', '–', 'energie.bedarf.eg', 'energie.bedarf.eg', '<td></td>')}
-      ${nwZeile('Warmwasserbedarf (Endenergie)', 'q<sub>w</sub>', 'kWh/(m²·a)', 'energie.bedarf.qww', 'energie.bedarf.qww', '<td></td>')}</table></div>
+      ${nwZeile('Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)', 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>', 'Gt')}
+      ${nwZeile('Anlagenaufwandszahl Heizung', 'e<sub>g</sub>', '–', 'energie.bedarf.eg', 'energie.bedarf.eg', '<td></td>', 'eg')}
+      ${nwZeile('Warmwasserbedarf (Endenergie)', 'q<sub>w</sub>', 'kWh/(m²·a)', 'energie.bedarf.qww', 'energie.bedarf.qww', '<td></td>', 'qw')}</table></div>
+    ${E.art === 'nichtwohn' && E.stichtag === 'ab2027' ? '<p class="hinweis klein">Ab 2027 bekommen Nichtwohngebäude Effizienzklassen A bis G (Anlage 10a GModG). Die App zeigt dafür noch keine Klasse – Grenzen fehlen.</p>' : ''}
     <div data-o="e-bedarf">${energieBedarfHtml(K)}</div></div>`;
 }
-const eKw = (t, x, e = 'kWh/(m²·a)') => `<div>${t}<b>${ok(x) ? W(x, 1) + ' ' + e : '–'}</b></div>`;
-const eKlasse = k => (k ? `<div>Effizienzklasse<b>${esc(k)}</b></div>` : '');
+const eKw = (t, x, ik = '', e = 'kWh/(m²·a)') => `<div>${t}${ik ? ' ' + info(ik) : ''}<b>${ok(x) ? W(x, 1) + ' ' + e : '–'}</b></div>`;
+const eKlasse = k => (k ? `<div>Effizienzklasse ${info('effKlasse')}<b>${esc(k)}</b></div>` : '');
 const eKlHinweis = () => (S.energie.art === 'wohn' ? `<p class="hinweis klein">Klassengrenzen: ${esc(ENERGIEKLASSEN_QUELLE.text)}${ENERGIEKLASSEN_QUELLE.geprueft ? '' : ' – <span class="pruefen" style="display:inline">noch gegen den Gesetzestext prüfen</span>'}.</p>` : '');
 const eFehl = (fehlt, was) => `<div class="fehlliste"><h3>${was} unvollständig – kein Ergebnis</h3><ul>${fehlt.map(x => `<li>${esc(x.text)}</li>`).join('')}</ul></div>`;
 function energieVerbrauchHtml(K) {
   const V = K.verbrauch, art = S.energie.art;
   if (!V.vollstaendig) return eFehl(V.fehlt, 'Verbrauchsausweis');
-  return `<div class="ergebnis">${eKw('Endenergiekennwert e<sub>End</sub>', V.eEnd)}${eKw('Primärenergiekennwert e<sub>P</sub>', V.ePrim)}${ok(V.eStrom) ? eKw('Stromkennwert', V.eStrom) : ''}${eKlasse(V.klasse)}</div>
-    ${energieSkala(V.eEnd, art, K.vergleich)}${eKlHinweis()}
+  return `<div class="ergebnis">${eKw('Endenergiekennwert e<sub>End</sub>', V.eEnd, 'eEnd')}${eKw('Primärenergiekennwert e<sub>P</sub>', V.ePrim, 'eP')}${ok(V.eStrom) ? eKw('Stromkennwert', V.eStrom, 'eStrom') : ''}${eKlasse(V.klasse)}</div>
+    <div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(V.eEnd, art, K.vergleich)}${eKlHinweis()}
     <p class="hinweis klein">e<sub>End</sub> = Σ (Heizanteil · Klimafaktor + Warmwasser) / (${V.n} Jahre · ${W(K.A, 1)} m²); e<sub>P</sub> = e<sub>End</sub> · f<sub>p</sub> = ${W(V.eEnd, 1)} · ${W(K.fp, 2)}.</p>`;
 }
 function energieBedarfHtml(K) {
   const B = K.bedarf;
   if (!B.vollstaendig) return eFehl(B.fehlt, 'Bedarf');
-  return `<div class="ergebnis"><div>H<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub><b>${W(B.Qh, 0)} kWh/a</b></div>${eKw('Endenergie', B.eEnd)}${eKw('Primärenergie', B.ePrim)}${eKlasse(B.klasse)}</div>
-    ${energieSkala(B.eEnd, S.energie.art, K.vergleich)}${eKlHinweis()}`;
+  return `<div class="ergebnis"><div>H ${info('Hges')}<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub> ${info('Qh')}<b>${W(B.Qh, 0)} kWh/a</b></div>${eKw('Endenergie', B.eEnd, 'eEnd')}${eKw('Primärenergie', B.ePrim, 'eP')}${eKlasse(B.klasse)}</div>
+    <div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(B.eEnd, S.energie.art, K.vergleich)}${eKlHinweis()}`;
 }
 // Kurzbeschreibung für den Ausdruck: Absätze (Leerzeile) und Zeilenumbrüche bleiben, **fett** wird fett
 function beschreibungHtml(t) {
@@ -426,12 +455,14 @@ function beschreibungHtml(t) {
 function energieBlattHtml() {
   const E = S.energie;
   if (!E.art) return '';
-  const K = energieK(), V = K.verbrauch, B = K.bedarf, N = S.normwerte;
+  const K = energieK(), V = K.verbrauch, B = K.bedarf, N = S.normwerte, AW = energieAW();
   const tr = N.traeger.find(t => t.id === E.traegerId);
+  const awTxt = AW.pflicht === 'bedarf' ? 'Bedarfsausweis Pflicht' : AW.pflicht === '' ? `Wahlrecht – gewählt: ${AW.ausweis === 'verbrauch' ? 'Verbrauchsausweis' : AW.ausweis === 'bedarf' ? 'Bedarfsausweis' : '–'}` : '<span class="no">Angaben unvollständig</span>';
   const stTxt = n => { const [c, t] = nwStatus(n); return `<span class="${c}">${t}</span>`; };
   const nwZ = (t, n, d, e) => `<tr><td>${t}</td><td class="z">${n && ok(num(n.wert)) ? W(num(n.wert), d) : '–'}</td><td>${e}</td><td>${esc((n && n.quelle) || '–')}</td><td>${stTxt(n)}</td></tr>`;
   const grund = `<div class="block"><table><thead><tr><th>Grunddaten</th><th class="z">Wert</th><th>Einheit</th><th>Quelle</th><th>Status</th></tr></thead><tbody>
     <tr><td>Gebäudeart</td><td class="z">${E.art === 'wohn' ? 'Wohngebäude' : 'Nichtwohngebäude'}</td><td></td><td></td><td></td></tr>
+    <tr><td>Ausweisart</td><td class="z">${awTxt}</td><td></td><td>${esc(AW.quelle || '–')}</td><td>${AW.quelle ? '<span class="pr">prüfen</span>' : ''}</td></tr>
     <tr><td>${E.art === 'wohn' ? 'Gebäudenutzfläche A<sub>N</sub>' : 'Bezugsfläche (Nettogrundfläche)'}</td><td class="z">${ok(K.A) ? W(K.A, 2) : '–'}</td><td>m²</td><td>${esc(E.flaecheQuelle || '–')}</td><td></td></tr>
     ${tr ? nwZ(`Primärenergiefaktor f<sub>p</sub> (${esc(tr.name || '?')})`, tr.fp, 2, '–') : '<tr><td>Energieträger</td><td colspan="4"><span class="no">nicht gewählt</span></td></tr>'}</tbody></table></div>`;
   const per = E.perioden.map((p, i) => { const R = V.perioden[i]; const d = x => (x ? x.split('-').reverse().join('.') : '–');
@@ -453,7 +484,7 @@ function energieBlattHtml() {
       <p style="font-size:7.8pt">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>) = (${W(G.geb.phiHL, 0)} − ${W(B.phiRH, 0)}) W / ${W(20 - energieG().te, 1)} K = ${W(B.H, 0)} W/K; Q<sub>h</sub> = H · G<sub>t</sub> · 24 h / 1000 = ${W(B.Qh, 0)} kWh/a; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub> = ${W(B.qh, 1)} · ${W(num(E.bedarf.eg.wert), 2)} + ${W(num(E.bedarf.qww.wert), 1)} = ${W(B.eEnd, 1)} kWh/(m²·a). Ohne solare und innere Gewinne.</p>` : fehl(B.fehlt, 'Bedarf')}`;
   const kl = E.art === 'wohn' ? `<p style="font-size:7.8pt">Effizienzklassen: ${esc(ENERGIEKLASSEN_QUELLE.text)}${ENERGIEKLASSEN_QUELLE.geprueft ? '' : ' – noch gegen den Gesetzestext zu prüfen'}.</p>` : '';
   return `<h2><span class="nr">6</span>Energiekennwerte (Lern- und Vorplanungswerkzeug, kein Energieausweis)</h2>
-    ${grund}${verbrauch}${bedarf}${kl}
+    ${grund}${AW.ausweis === 'bedarf' ? '' : verbrauch}${AW.ausweis === 'verbrauch' ? '' : bedarf}${kl}
     <p style="font-size:7.8pt;color:#5b6470">Kein amtlicher Energieausweis: Ausstellen dürfen nur Berechtigte. Ab 2027 ändert das GModG Form und Inhalt des Energieausweises.</p>`;
 }
 // Live-Aktualisierung im Tab „Energieausweis“ (ohne Neuaufbau, damit der Cursor im Feld bleibt)
@@ -720,7 +751,7 @@ function tabStatus() {
   st.normwerte = S.raeume.length ? (nwFehlt ? 'no' : 'ok') : '';
   st.raum = S.raeume.length ? (G.raeume.every(R => R.vollstaendig) ? 'ok' : 'no') : '';
   st.tabelle = G.nachweis ? (G.nachweis.erfuellt ? 'ok' : 'no') : (S.raeume.length ? 'no' : '');
-  if (S.energie.art) { const K = energieK(); st.energie = K.verbrauch.vollstaendig || K.bedarf.vollstaendig ? 'ok' : 'no'; }
+  if (S.energie.art || S.energie.anlass) st.energie = energieFehlt().length ? 'no' : 'ok';
   return st;
 }
 function zeigeTabStatus() {
@@ -794,10 +825,7 @@ function fehltEintraege() {
     if (g.muFehlt) add('glaser', `Bauteil „${b.name}“: μ-Wert fehlt (${g.muFehlt.join(', ')})`);
     else if (g.ok === false) add('glaser', `Bauteil „${b.name}“: Tauwasser unzulässig`);
   });
-  if (S.energie.art) {
-    const K = energieK();
-    if (!K.verbrauch.vollstaendig && !K.bedarf.vollstaendig) K.bedarf.fehlt.forEach(x => add('energie', x.text, x.pfad));
-  }
+  if (S.energie.art || S.energie.anlass) energieFehlt().forEach(x => add('energie', x.text, x.pfad));
   return L;
 }
 const fbLink = (x, mitOrt) => `<button type="button" class="fb-link" data-a="geh-zu" data-tab="${x.tab}" data-ziel="${esc(x.pf)}" data-raum="${esc(x.raum)}">${idx(esc(mitOrt && x.ort ? x.ort + ': ' + x.text : x.text))}</button>`;
@@ -1140,7 +1168,7 @@ function markiere() {
   if (RE && raumHatEingaben(gewaehlt())) RE.fehlt.forEach(x => (x.pfad.startsWith('raum.') ? raum : glob).add(x.pfad));
   if (G.fehltWE && S.raeume.length) glob.add('projekt.phiWE');
   // Energieausweis: fehlende Felder erst rot, wenn die Gebäudeart gewählt ist
-  if (tab === 'energie' && S.energie.art) { const K = energieK(); K.verbrauch.fehlt.concat(K.bedarf.fehlt).forEach(x => glob.add(x.pfad)); }
+  if (tab === 'energie' && (S.energie.art || S.energie.anlass)) energieFehlt().forEach(x => glob.add(x.pfad));
   document.querySelectorAll('[data-pf]').forEach(el => {
     const pf = el.dataset.pf;
     el.classList.toggle('fehlt', (pf.startsWith('raum.') ? raum : glob).has(pf));
