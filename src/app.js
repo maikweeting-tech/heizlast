@@ -362,6 +362,7 @@ function traegerAnlegen(el) {
 }
 // Quellen für G_t20/15 (Seiten mit Standortauswahl bzw. Stationsdaten) – Werte dort ablesen, Quelle mit Ort und Zeitraum eintragen
 const GT_LINKS = [
+  ['https://share.google/7ct8sbqphKom9VNsq', 'IWU: Gradtagzahlen-Deutschland.xlsx (Station wählen)'],
   ['https://rechner-portal.de/energie/heizung/gradtagszahl-rechner', 'Gradtagszahl-Rechner (rechner-portal.de)'],
   ['https://www.bdew.de/service/daten-und-grafiken/witterungsdaten-deutschland/', 'BDEW Witterungsdaten Deutschland']
 ];
