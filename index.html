@@ -1012,6 +1012,28 @@ function leseBauteilDatei(obj) {
 const ENERGIEKLASSEN = [['A+', 30], ['A', 50], ['B', 75], ['C', 100], ['D', 130], ['E', 160], ['F', 200], ['G', 250], ['H', Infinity]];
 const ENERGIEKLASSEN_QUELLE = { text: 'GEG 2024, Anlage 10 (Effizienzklassen Wohngebäude, Endenergie)', geprueft: '' };
 const energieKlasse = e => (ok(e) ? ENERGIEKLASSEN.find(([, g]) => e < g)[0] : '');
+// Vorgabewerte Primärenergiefaktor f_p (nicht erneuerbarer Anteil, GEG 2024 Anlage 4) – überschreibbar, „geprüft“ setzt nur der Nutzer.
+// Z = zitiert aus Nutzer-Ausarbeitung GEG→GModG Abschn. 3.2 (Tabelle GEG 2024), G = aus dem Gedächtnis. Fern-/Nahwärme: Wert des Versorgers.
+const FP_Z = 'GEG 2024 Anlage 4 (Z: Ausarbeitung GEG→GModG, Abschn. 3.2; vom Nutzer am 20.12.2026 bestätigt) – Haken „geprüft“ selbst setzen; ab 2027 GModG andere Werte (Entwurf)';
+const FP_G = 'GEG 2024 Anlage 4 (G: aus dem Gedächtnis) – prüfen; ab 2027 GModG andere Werte (Entwurf)';
+const FP_VORGABE = {
+  'Erdgas': ['1.1', FP_Z], 'Heizöl': ['1.1', FP_Z], 'Flüssiggas': ['1.1', FP_G],
+  'Strom (Wärmepumpe)': ['1.8', FP_Z], 'Strom (Direktheizung, Nachtspeicher)': ['1.8', FP_Z],
+  'Holzpellets': ['0.2', FP_Z], 'Scheitholz': ['0.2', FP_Z], 'Holzhackschnitzel': ['0.2', FP_Z],
+  'Biogas / Biomethan': ['1.1', FP_G], 'Bioöl': ['1.1', FP_G]
+};
+// f_p-Vorgabe nur in ein leeres Feld (Wert und Quelle leer) eintragen; nie „geprüft“ setzen
+// Ein Feld, das noch eine Vorgabe der App trägt (Quelle = FP_Z/FP_G), wird beim Wechsel des Energieträgers ersetzt bzw. geleert.
+function fpVorbelegen(t) {
+  if (!t || !t.fp) return false;
+  const v = FP_VORGABE[t.name];
+  const vorgabe = t.fp.quelle === FP_Z || t.fp.quelle === FP_G;
+  const leer = !String(t.fp.wert || '').trim() && !String(t.fp.quelle || '').trim();
+  if (!leer && !vorgabe) return false;
+  if (!v) { if (vorgabe) { t.fp.wert = ''; t.fp.quelle = ''; t.fp.geprueft = false; } return false; }
+  t.fp.wert = v[0]; t.fp.quelle = v[1]; t.fp.geprueft = false;
+  return true;
+}
 const leerePeriode = () => ({ id: neueId('ep'), von: '', bis: '', kwh: '', ww: '', kf: '', kfQuelle: '', strom: '' });
 function leereEnergie() {
   return { art: '', flaeche: '', flaecheQuelle: '', traegerId: '',
@@ -1109,7 +1131,7 @@ function energieKennwerte(P, G) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, leereEnergie, leerePeriode, energieKennwerte,
+  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, FP_VORGABE, fpVorbelegen, leereEnergie, leerePeriode, energieKennwerte,
   NORMSTAND, VERFAHREN, HINWEIS_2017, QUELLE_LAASCH, QUELLE_WBS, formeln, ANGRENZUNG, num, fmt, fmtV, ok, einheitenPruefung, einheitProdukt, EINH,
   leeresProjekt, leererRaum, leereFlaeche, leereTeilflaeche, neueId, raumHatEingaben, entwurfUebernehmen, neuerRaum, raumDuplizieren, raumLoeschen, rechneRaum, rechneGebaeude, bauteilAusWaermeschutz, leseBauteilDatei, FH21_BAUTEILE_KEY, rhModusVon
 };
@@ -1210,7 +1232,7 @@ const BEGRIFFE = {
   NGF: { z: 'A_NGF', n: 'Bezugsfläche Nichtwohngebäude (Nettogrundfläche)', e: 'm²', t: 'Nettogrundfläche des beheizten bzw. gekühlten Gebäudeteils nach DIN V 18599-1: Grundfläche zwischen den aufgehenden Bauteilen (Innenmaße), alle Geschosse. Unbeheizte Bereiche (Lager, Technik ohne Heizung, Garage) zählen nicht. In DIN 277 heißt die entsprechende Fläche heute Netto-Raumfläche (NRF); dort zählen auch unbeheizte Räume mit. Abgrenzung mit DIN V 18599-1 prüfen.' },
   flaecheQuelle: { z: '', n: 'Quelle der Fläche', e: '', t: 'Woher die Fläche stammt, damit sie nachprüfbar ist: z. B. „Flächenberechnung DIN 277, Plan …“, „A_N = Faktor · V_e, V_e = … m³“ oder „Wohnfläche WoFlV · Faktor“. Bei einer Umrechnung den Rechenweg angeben.' },
   traeger: { z: '', n: 'Energieträger', e: '', t: 'Womit geheizt und Warmwasser bereitet wird: Erdgas, Heizöl, Fernwärme, Holzpellets, Strom (Wärmepumpe) … Jeder Energieträger hat einen eigenen Primärenergiefaktor f_p. Wählst du einen Energieträger aus der Liste, legt die App ihn in der Tabelle darunter an; dort f_p mit Quelle eintragen (z. B. GEG Anlage 4, bei Fernwärme die Bescheinigung des Versorgers) und als geprüft abhaken. „anderer Energieträger“ für alles, was nicht in der Liste steht.' },
-  fp: { z: 'f_p', n: 'Primärenergiefaktor', e: '–', t: 'Berücksichtigt die Vorkette des Energieträgers (Förderung, Umwandlung, Transport): Primärenergie = Endenergie · f_p. Gerechnet wird mit dem nicht erneuerbaren Anteil nach GEG Anlage 4 (prüfen); für Fernwärme gibt der Versorger einen eigenen, bescheinigten Wert an. Wert mit Quelle eintragen.' },
+  fp: { z: 'f_p', n: 'Primärenergiefaktor', e: '–', t: 'Berücksichtigt die Vorkette des Energieträgers (Förderung, Umwandlung, Transport): Primärenergie = Endenergie · f_p. Gerechnet wird mit dem nicht erneuerbaren Anteil nach GEG Anlage 4. Bei Auswahl aus der Liste trägt die App den Wert aus GEG 2024 Anlage 4 vor (überschreibbar, „prüfen“, erst nach deinem Abgleich abhaken). Für Fern- und Nahwärme gibt es keine Vorgabe: Wert aus der Bescheinigung des Versorgers. Ab 2027 gelten nach GModG andere Faktoren (Gesamt-Primärenergie).' },
   abrZeitraum: { z: '', n: 'Abrechnungszeitraum', e: '', t: 'Je Zeile ein zusammenhängendes Abrechnungsjahr (12 Monate) aus der Abrechnung des Versorgers oder der Heizkostenabrechnung. Für den Verbrauchsausweis mindestens drei aufeinanderfolgende Jahre, einschließlich der jüngsten Abrechnung (GEG § 82, prüfen). Längerer Leerstand ist gesondert zu berücksichtigen.' },
   eVerbrauch: { z: '', n: 'Verbrauch Heizung + Warmwasser', e: 'kWh', t: 'Gemessene Endenergie im Abrechnungsjahr, einschließlich Warmwasser, wenn es zentral bereitet wird. Gas wird in m³ gemessen: kWh = m³ · Zustandszahl · Brennwert (steht auf der Abrechnung). Achtung: Die Verbrauchsregeln zum Energieausweis beziehen Brennstoffe auf den Heizwert H_i, die Gasabrechnung auf den Brennwert H_s – dann umrechnen (prüfen). Heizöl: Liter · Heizwert.' },
   eWW: { z: '', n: 'davon Warmwasser', e: 'kWh', t: 'Anteil für Warmwasser, wenn getrennt gemessen (Wärmemengenzähler) oder in der Heizkostenabrechnung ausgewiesen. Ist er nicht bekannt, erlauben die Verbrauchsregeln einen pauschalen Ansatz je m² (Wert prüfen). 0 eintragen, wenn Warmwasser dezentral (z. B. elektrischer Durchlauferhitzer) bereitet wird und deshalb nicht im Verbrauch steckt. Warmwasser wird nicht klimabereinigt.' },
@@ -1735,12 +1757,16 @@ const energieAW = () => ausweisRegel(S.energie);
 const ENERGIETRAEGER = ['Erdgas', 'Flüssiggas', 'Heizöl', 'Fernwärme', 'Nahwärme', 'Strom (Wärmepumpe)', 'Strom (Direktheizung, Nachtspeicher)', 'Holzpellets', 'Scheitholz', 'Holzhackschnitzel', 'Biogas / Biomethan', 'Bioöl'];
 const EIGEN = '__eigen';
 // Auswahl „neu:Name“ im Feld Energieträger legt die Zeile in der Tabelle an (f_p leer, mit Quelle nachtragen)
-function traegerAnlegen() {
+function traegerAnlegen(el) {
+  // Name in der Tabelle gewechselt → f_p-Vorgabe in ein leeres Feld
+  const m = el && el.dataset && /^normwerte\.traeger\.#([^.]+)\.name$/.exec(el.dataset.b || '');
+  if (m) fpVorbelegen(S.normwerte.traeger.find(x => x.id === m[1]));
   const E = S.energie, v = String(E.traegerId || '');
   if (!v.startsWith('neu:')) return;
   const name = v.slice(4), t = { id: neueId('tr'), name: name === EIGEN ? EIGEN : name, fp: leerNW() };
   // leere Startzeile (ohne Name, ohne f_p) ersetzen statt eine zweite Zeile anzuhängen
   S.normwerte.traeger = S.normwerte.traeger.filter(x => String(x.name || '').trim() || ok(num(x.fp && x.fp.wert)) || String((x.fp && x.fp.quelle) || '').trim());
+  fpVorbelegen(t);
   S.normwerte.traeger.push(t); E.traegerId = t.id;
 }
 const traegerName = t => (t.name === EIGEN ? '(eigener Name fehlt)' : t.name || '(ohne Namen)');
@@ -2617,7 +2643,7 @@ function aktualisiereRaum() {
   set('raumrw', R.vollstaendig ? rwTabelle(R, false) : '<p class="hinweis klein">Rechenweg erscheint, sobald der Raum vollständig ist.</p>');
 }
 function nachEingabe(el) {
-  traegerAnlegen();
+  traegerAnlegen(el);
   rechne();
   if (el && el.dataset.r) { render(); return; }
   markiere();

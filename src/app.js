@@ -348,12 +348,16 @@ const energieAW = () => ausweisRegel(S.energie);
 const ENERGIETRAEGER = ['Erdgas', 'Flüssiggas', 'Heizöl', 'Fernwärme', 'Nahwärme', 'Strom (Wärmepumpe)', 'Strom (Direktheizung, Nachtspeicher)', 'Holzpellets', 'Scheitholz', 'Holzhackschnitzel', 'Biogas / Biomethan', 'Bioöl'];
 const EIGEN = '__eigen';
 // Auswahl „neu:Name“ im Feld Energieträger legt die Zeile in der Tabelle an (f_p leer, mit Quelle nachtragen)
-function traegerAnlegen() {
+function traegerAnlegen(el) {
+  // Name in der Tabelle gewechselt → f_p-Vorgabe in ein leeres Feld
+  const m = el && el.dataset && /^normwerte\.traeger\.#([^.]+)\.name$/.exec(el.dataset.b || '');
+  if (m) fpVorbelegen(S.normwerte.traeger.find(x => x.id === m[1]));
   const E = S.energie, v = String(E.traegerId || '');
   if (!v.startsWith('neu:')) return;
   const name = v.slice(4), t = { id: neueId('tr'), name: name === EIGEN ? EIGEN : name, fp: leerNW() };
   // leere Startzeile (ohne Name, ohne f_p) ersetzen statt eine zweite Zeile anzuhängen
   S.normwerte.traeger = S.normwerte.traeger.filter(x => String(x.name || '').trim() || ok(num(x.fp && x.fp.wert)) || String((x.fp && x.fp.quelle) || '').trim());
+  fpVorbelegen(t);
   S.normwerte.traeger.push(t); E.traegerId = t.id;
 }
 const traegerName = t => (t.name === EIGEN ? '(eigener Name fehlt)' : t.name || '(ohne Namen)');
@@ -1230,7 +1234,7 @@ function aktualisiereRaum() {
   set('raumrw', R.vollstaendig ? rwTabelle(R, false) : '<p class="hinweis klein">Rechenweg erscheint, sobald der Raum vollständig ist.</p>');
 }
 function nachEingabe(el) {
-  traegerAnlegen();
+  traegerAnlegen(el);
   rechne();
   if (el && el.dataset.r) { render(); return; }
   markiere();

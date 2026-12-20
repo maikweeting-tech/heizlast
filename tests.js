@@ -381,6 +381,20 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   pruefe('Ausweisart: WG < 5 WE ohne Bauantrag-Angabe → fehlt', R({ art: 'wohn', anlass: 'bestand', we: 'unter5' }).fehlt[0].pfad, 'energie.ba77');
 }
 
+// ── f_p-Vorgabe nach GEG 2024 Anlage 4 (prüfbedürftig) ──
+{
+  const t = n => ({ name: n, fp: { wert: '', quelle: '', geprueft: false } });
+  const g = t('Erdgas'); C.fpVorbelegen(g);
+  pruefe('f_p-Vorgabe: Erdgas 1,1 aus Anlage 4, nicht als geprüft markiert', [g.fp.wert, g.fp.geprueft, /Anlage 4/.test(g.fp.quelle)].join('|'), '1.1|false|true');
+  const s = t('Strom (Wärmepumpe)'); C.fpVorbelegen(s); pruefe('f_p-Vorgabe: Strom 1,8', s.fp.wert, '1.8');
+  const h = t('Holzpellets'); C.fpVorbelegen(h); pruefe('f_p-Vorgabe: Holz 0,2', h.fp.wert, '0.2');
+  const f = t('Fernwärme'); pruefe('f_p-Vorgabe: Fernwärme ohne Vorgabe (Versorger)', [C.fpVorbelegen(f), f.fp.wert].join('|'), 'false|');
+  const e = t('Erdgas'); e.fp.wert = '1.0'; e.fp.quelle = 'eigene'; C.fpVorbelegen(e);
+  pruefe('f_p-Vorgabe: eigener Wert wird nicht überschrieben', e.fp.wert, '1.0');
+  g.name = 'Holzpellets'; C.fpVorbelegen(g); pruefe('f_p-Vorgabe: Wechsel Erdgas → Holzpellets ersetzt Vorgabe 1,1 durch 0,2', g.fp.wert, '0.2');
+  g.name = 'Fernwärme'; C.fpVorbelegen(g); pruefe('f_p-Vorgabe: Wechsel auf Fernwärme leert die Vorgabe', [g.fp.wert, g.fp.quelle].join('|'), '|');
+}
+
 // ── i-Erklärungen: jeder in app.js verwendete Begriff steht in begriffe.js ──
 {
   const fs = require('fs');

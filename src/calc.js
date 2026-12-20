@@ -575,6 +575,28 @@ function leseBauteilDatei(obj) {
 const ENERGIEKLASSEN = [['A+', 30], ['A', 50], ['B', 75], ['C', 100], ['D', 130], ['E', 160], ['F', 200], ['G', 250], ['H', Infinity]];
 const ENERGIEKLASSEN_QUELLE = { text: 'GEG 2024, Anlage 10 (Effizienzklassen Wohngebäude, Endenergie)', geprueft: '' };
 const energieKlasse = e => (ok(e) ? ENERGIEKLASSEN.find(([, g]) => e < g)[0] : '');
+// Vorgabewerte Primärenergiefaktor f_p (nicht erneuerbarer Anteil, GEG 2024 Anlage 4) – überschreibbar, „geprüft“ setzt nur der Nutzer.
+// Z = zitiert aus Nutzer-Ausarbeitung GEG→GModG Abschn. 3.2 (Tabelle GEG 2024), G = aus dem Gedächtnis. Fern-/Nahwärme: Wert des Versorgers.
+const FP_Z = 'GEG 2024 Anlage 4 (Z: Ausarbeitung GEG→GModG, Abschn. 3.2; vom Nutzer am 20.12.2026 bestätigt) – Haken „geprüft“ selbst setzen; ab 2027 GModG andere Werte (Entwurf)';
+const FP_G = 'GEG 2024 Anlage 4 (G: aus dem Gedächtnis) – prüfen; ab 2027 GModG andere Werte (Entwurf)';
+const FP_VORGABE = {
+  'Erdgas': ['1.1', FP_Z], 'Heizöl': ['1.1', FP_Z], 'Flüssiggas': ['1.1', FP_G],
+  'Strom (Wärmepumpe)': ['1.8', FP_Z], 'Strom (Direktheizung, Nachtspeicher)': ['1.8', FP_Z],
+  'Holzpellets': ['0.2', FP_Z], 'Scheitholz': ['0.2', FP_Z], 'Holzhackschnitzel': ['0.2', FP_Z],
+  'Biogas / Biomethan': ['1.1', FP_G], 'Bioöl': ['1.1', FP_G]
+};
+// f_p-Vorgabe nur in ein leeres Feld (Wert und Quelle leer) eintragen; nie „geprüft“ setzen
+// Ein Feld, das noch eine Vorgabe der App trägt (Quelle = FP_Z/FP_G), wird beim Wechsel des Energieträgers ersetzt bzw. geleert.
+function fpVorbelegen(t) {
+  if (!t || !t.fp) return false;
+  const v = FP_VORGABE[t.name];
+  const vorgabe = t.fp.quelle === FP_Z || t.fp.quelle === FP_G;
+  const leer = !String(t.fp.wert || '').trim() && !String(t.fp.quelle || '').trim();
+  if (!leer && !vorgabe) return false;
+  if (!v) { if (vorgabe) { t.fp.wert = ''; t.fp.quelle = ''; t.fp.geprueft = false; } return false; }
+  t.fp.wert = v[0]; t.fp.quelle = v[1]; t.fp.geprueft = false;
+  return true;
+}
 const leerePeriode = () => ({ id: neueId('ep'), von: '', bis: '', kwh: '', ww: '', kf: '', kfQuelle: '', strom: '' });
 function leereEnergie() {
   return { art: '', flaeche: '', flaecheQuelle: '', traegerId: '',
@@ -672,7 +694,7 @@ function energieKennwerte(P, G) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, leereEnergie, leerePeriode, energieKennwerte,
+  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, FP_VORGABE, fpVorbelegen, leereEnergie, leerePeriode, energieKennwerte,
   NORMSTAND, VERFAHREN, HINWEIS_2017, QUELLE_LAASCH, QUELLE_WBS, formeln, ANGRENZUNG, num, fmt, fmtV, ok, einheitenPruefung, einheitProdukt, EINH,
   leeresProjekt, leererRaum, leereFlaeche, leereTeilflaeche, neueId, raumHatEingaben, entwurfUebernehmen, neuerRaum, raumDuplizieren, raumLoeschen, rechneRaum, rechneGebaeude, bauteilAusWaermeschutz, leseBauteilDatei, FH21_BAUTEILE_KEY, rhModusVon
 };
