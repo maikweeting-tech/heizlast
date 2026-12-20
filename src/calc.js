@@ -598,7 +598,7 @@ function fpVorbelegen(t) {
   return true;
 }
 // Vorschläge für den vereinfachten Bedarf – Richtwerte aus dem Gedächtnis (G), prüfbedürftig, überschreibbar.
-// e_g grobe Richtwerte je Anlagentyp (Größenordnung DIN V 4701-10), q_w Pauschalwerte. Keine Standortwerte für G_t (nur Link DWD).
+// e_g grobe Richtwerte je Anlagentyp (Größenordnung DIN V 4701-10), q_w Pauschalwerte. G_t je Station aus src/gradtage.js (IWU).
 const BEDARF_VORSCHLAG = {
   eg: [
     ['1.10', 'Brennwertkessel (Gas/Öl), neuere Anlage'],
@@ -625,6 +625,15 @@ function bedarfVorschlag(nw, art, wert) {
   const v = (BEDARF_VORSCHLAG[art] || []).find(x => x[0] === wert);
   if (!nw || !v) return false;
   nw.wert = v[0]; nw.quelle = `${v[1]}: ${BEDARF_QUELLE[art]}`; nw.geprueft = false;
+  return true;
+}
+// Gradtagzahl einer DWD-Station übernehmen (Zeile aus GRADTAGE: [ID, Station, Land, G, Heiztage, von, bis]); „geprüft“ nie automatisch
+function gradtagUebernehmen(nw, zeile, stand) {
+  if (!nw || !Array.isArray(zeile) || !(zeile[3] > 0)) return false;
+  const [id, ort, land, g, ht, von, bis] = zeile;
+  nw.wert = String(g);
+  nw.quelle = `IWU „Gradtagzahlen-Deutschland.xlsx“ (Stand ${stand || '?'}, Daten DWD): Station ${ort} (${land}, ID ${id}), G_t20/15 Mittel ${von}–${bis}, ${ht} Heiztage – prüfen`;
+  nw.geprueft = false;
   return true;
 }
 const leerePeriode = () => ({ id: neueId('ep'), von: '', bis: '', kwh: '', ww: '', kf: '', kfQuelle: '', strom: '' });
@@ -724,7 +733,7 @@ function energieKennwerte(P, G) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, FP_VORGABE, fpVorbelegen, BEDARF_VORSCHLAG, bedarfVorschlag, leereEnergie, leerePeriode, energieKennwerte,
+  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, FP_VORGABE, fpVorbelegen, BEDARF_VORSCHLAG, bedarfVorschlag, gradtagUebernehmen, leereEnergie, leerePeriode, energieKennwerte,
   NORMSTAND, VERFAHREN, HINWEIS_2017, QUELLE_LAASCH, QUELLE_WBS, formeln, ANGRENZUNG, num, fmt, fmtV, ok, einheitenPruefung, einheitProdukt, EINH,
   leeresProjekt, leererRaum, leereFlaeche, leereTeilflaeche, neueId, raumHatEingaben, entwurfUebernehmen, neuerRaum, raumDuplizieren, raumLoeschen, rechneRaum, rechneGebaeude, bauteilAusWaermeschutz, leseBauteilDatei, FH21_BAUTEILE_KEY, rhModusVon
 };
