@@ -15,7 +15,9 @@ let wsHtml = ws('index.html')
   .replace('<script src="data.js"></script>', () => `<script>\n${ws('data.js')}\n</script>`)
   .replace('<script src="calc.js"></script>', () => `<script>\n${ws('calc.js')}\n</script>`)
   .replace('<script src="begriffe.js"></script>', () => `<script>\n${ws('begriffe.js')}\n</script>`)
-  .replace('<script src="app.js"></script>', () => `<script>\n${ws('app.js')}\n</script>`);
+  .replace('<script src="app.js"></script>', () => `<script>\n${ws('app.js')}\n</script>`)
+  .replace('<script src="skizzen.js"></script>', () => `<script>\n${ws('skizzen.js')}\n</script>`)
+  .replace('<script src="sommer.js"></script>', () => `<script>\n${ws('sommer.js')}\n</script>`);
 if (/<script src=|<link rel="stylesheet" href=/.test(wsHtml)) throw new Error('Wärmeschutz-App: Datei nicht eingebettet');
 const wsJs = 'const WS_HTML = ' + JSON.stringify(wsHtml).replace(/<\/script/gi, '<\\/script') + ';';
 const teile = {

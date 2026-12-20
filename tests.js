@@ -302,7 +302,7 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   pruefe('index.html: Syntax aller Skripte', aussen.map((c, i) => syntax(c, 'Skript ' + (i + 1))).filter(Boolean).join(' | '), '');
   const ctx = {}; vm.createContext(ctx); vm.runInContext(aussen.find(c => c.includes('const WS_HTML')).replace('const WS_HTML', 'globalThis.WS_HTML'), ctx);
   const innen = skripte(ctx.WS_HTML);
-  pruefe('Wärmeschutz eingebettet: 4 Skripte (data, calc, begriffe, app)', innen.length, 4);
+  pruefe('Wärmeschutz eingebettet: 6 Skripte (data, calc, begriffe, skizzen, app, sommer)', innen.length, 6);
   pruefe('Wärmeschutz eingebettet: Syntax', innen.map((c, i) => syntax(c, 'WS-Skript ' + (i + 1))).filter(Boolean).join(' | '), '');
   pruefe('Wärmeschutz eingebettet: keine externen Dateien', /<script src=|<link rel="stylesheet" href=/.test(ctx.WS_HTML), false);
 }
@@ -364,6 +364,18 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   const svgT = SN.schnittSvg(G, [{ ...bt('Bodenplatte EG', 'Kellerdecke / gegen Erdreich'), lage: 'bodenplatte_ok' }]);
   pruefe('Schnitt: Bodenplatte ohne Keller (Teilunterkellerung)', svgT.includes('Bodenplatte ohne Keller (Erdreich)') && svgT.includes('Bodenplatte EG (U_c 0,23)'), true);
   pruefe('Schnitt: ohne Geschosse keine Skizze', SN.schnittSvg({ geschosse: [] }, []), '');
+}
+
+// ── i-Erklärungen: jeder in app.js verwendete Begriff steht in begriffe.js ──
+{
+  const fs = require('fs');
+  const { BEGRIFFE } = require('./src/begriffe.js');
+  const app = fs.readFileSync('./src/app.js', 'utf8');
+  const keys = [...new Set([...app.matchAll(/info\('([A-Za-z_0-9]+)'\)/g)].map(m => m[1]).concat([...app.matchAll(/nwZeile\([^;]*?, '([A-Za-z_0-9]+)'\);?\s*$/gm)].map(m => m[1])))];
+  const fehlt = keys.filter(k => !BEGRIFFE[k]);
+  pruefe('i-Erklärungen: alle Schlüssel vorhanden (fehlend: ' + (fehlt.join(', ') || 'keine') + ')', fehlt.length, 0);
+  const energie = ['eArt', 'AN', 'NGF', 'flaecheQuelle', 'traeger', 'fp', 'abrZeitraum', 'eVerbrauch', 'eWW', 'klimafaktor', 'kfQuelle', 'bereinigt', 'eStromV', 'eV', 'eEnd', 'eP', 'eStrom', 'effKlasse', 'Hges', 'Qh', 'Gt', 'eg', 'qw'];
+  pruefe('i-Erklärungen Energieausweis: 23 Begriffe, alle im Tab verwendet', energie.filter(k => BEGRIFFE[k] && app.includes(`'${k}'`)).length, 23);
 }
 
 // ── Testfall 4: Einheitenkontrolle ─────────────────────────────────────────
