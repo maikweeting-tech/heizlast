@@ -366,6 +366,21 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   pruefe('Schnitt: ohne Geschosse keine Skizze', SN.schnittSvg({ geschosse: [] }, []), '');
 }
 
+// ── Ausweisart nach GEG § 80 / GModG ab 2027 (Regeln prüfbedürftig) ──
+{
+  const R = e => C.ausweisRegel(Object.assign({ art: '', anlass: '', stichtag: '', we: '', ba77: '', wschv77: '', ausweis: '' }, e));
+  pruefe('Ausweisart: ohne Angaben → offen, 2 fehlende Angaben', [R({}).pflicht === null, R({}).fehlt.length].join('|'), 'true|2');
+  pruefe('Ausweisart: Neubau Wohngebäude → Bedarf Pflicht (§ 80 Abs. 1)', R({ art: 'wohn', anlass: 'neubau' }).ausweis, 'bedarf');
+  pruefe('Ausweisart: NWG Bestand ab 2027 → nur Bedarf (GModG)', R({ art: 'nichtwohn', anlass: 'bestand', stichtag: 'ab2027' }).pflicht, 'bedarf');
+  pruefe('Ausweisart: NWG Bestand bis 2026 → Wahlrecht, ohne Wahl kein Teil', [R({ art: 'nichtwohn', anlass: 'bestand', stichtag: 'bis2026' }).pflicht, R({ art: 'nichtwohn', anlass: 'bestand', stichtag: 'bis2026' }).ausweis].join('|'), '|');
+  pruefe('Ausweisart: NWG bis 2026, Wahl Verbrauch → Verbrauch', R({ art: 'nichtwohn', anlass: 'aushang', stichtag: 'bis2026', ausweis: 'verbrauch' }).ausweis, 'verbrauch');
+  pruefe('Ausweisart: WG < 5 WE, Bauantrag vor 1977, WSchV 77 nicht erreicht → Bedarf, Wahl Verbrauch wird ignoriert', R({ art: 'wohn', anlass: 'bestand', we: 'unter5', ba77: 'ja', wschv77: 'nein', ausweis: 'verbrauch' }).ausweis, 'bedarf');
+  pruefe('Ausweisart: WG < 5 WE, vor 1977, WSchV 77 erreicht → Wahlrecht', R({ art: 'wohn', anlass: 'bestand', we: 'unter5', ba77: 'ja', wschv77: 'ja', ausweis: 'verbrauch' }).ausweis, 'verbrauch');
+  pruefe('Ausweisart: WG < 5 WE, Bauantrag ab 1977 → Wahlrecht (WSchV-Frage entfällt)', R({ art: 'wohn', anlass: 'bestand', we: 'unter5', ba77: 'nein', ausweis: 'bedarf' }).fehlt.length, 0);
+  pruefe('Ausweisart: WG ≥ 5 WE → Wahlrecht', R({ art: 'wohn', anlass: 'bestand', we: 'ab5' }).pflicht, '');
+  pruefe('Ausweisart: WG < 5 WE ohne Bauantrag-Angabe → fehlt', R({ art: 'wohn', anlass: 'bestand', we: 'unter5' }).fehlt[0].pfad, 'energie.ba77');
+}
+
 // ── i-Erklärungen: jeder in app.js verwendete Begriff steht in begriffe.js ──
 {
   const fs = require('fs');
@@ -374,8 +389,8 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   const keys = [...new Set([...app.matchAll(/info\('([A-Za-z_0-9]+)'\)/g)].map(m => m[1]).concat([...app.matchAll(/nwZeile\([^;]*?, '([A-Za-z_0-9]+)'\);?\s*$/gm)].map(m => m[1])))];
   const fehlt = keys.filter(k => !BEGRIFFE[k]);
   pruefe('i-Erklärungen: alle Schlüssel vorhanden (fehlend: ' + (fehlt.join(', ') || 'keine') + ')', fehlt.length, 0);
-  const energie = ['eArt', 'AN', 'NGF', 'flaecheQuelle', 'traeger', 'fp', 'abrZeitraum', 'eVerbrauch', 'eWW', 'klimafaktor', 'kfQuelle', 'bereinigt', 'eStromV', 'eV', 'eEnd', 'eP', 'eStrom', 'effKlasse', 'Hges', 'Qh', 'Gt', 'eg', 'qw', 'verbrauchsausweis', 'bedarfsausweis', 'status', 'energieskala'];
-  pruefe('i-Erklärungen Energieausweis: 27 Begriffe, alle im Tab verwendet', energie.filter(k => BEGRIFFE[k] && app.includes(`'${k}'`)).length, 27);
+  const energie = ['eArt', 'AN', 'NGF', 'flaecheQuelle', 'traeger', 'fp', 'abrZeitraum', 'eVerbrauch', 'eWW', 'klimafaktor', 'kfQuelle', 'bereinigt', 'eStromV', 'eV', 'eEnd', 'eP', 'eStrom', 'effKlasse', 'Hges', 'Qh', 'Gt', 'eg', 'qw', 'verbrauchsausweis', 'bedarfsausweis', 'status', 'energieskala', 'eAusweisart', 'eAnlass', 'eStichtag', 'eWE', 'eBa77', 'eWschv77', 'eWahl'];
+  pruefe('i-Erklärungen Energieausweis: 34 Begriffe, alle im Tab verwendet', energie.filter(k => BEGRIFFE[k] && app.includes(`'${k}'`)).length, 34);
 }
 
 // ── Testfall 4: Einheitenkontrolle ─────────────────────────────────────────

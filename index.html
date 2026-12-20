@@ -345,6 +345,12 @@ body:not(.einsteiger) .einst { display: none !important; }
 .nd-reihe .feld { width: 7em; margin: 0; } .nd-reihe .nd-q { flex: 1; min-width: 12em; }
 @media (max-width: 600px) { .schritt { flex-wrap: wrap; } .schritt > .btn { margin-left: 42px; } }
 
+/* Energieausweis: Ergebnis der Ausweisart-Abfrage */
+.ausweis-erg { border-radius: 8px; padding: 10px 12px; margin: 4px 0 10px; font-size: .92rem; border-left: 4px solid; }
+.ausweis-erg.pflicht { background: var(--rot-hell, #fbe4e4); border-color: var(--rot, #A33232); }
+.ausweis-erg.wahl { background: var(--gruen-hell, #e2efda); border-color: var(--gruen, #2F6F43); }
+.ausweis-erg .klein { margin-top: 4px; color: var(--text2, #4f5660); }
+
 </style>
 <style id="druckstil"></style>
 </head>
@@ -1009,10 +1015,48 @@ const energieKlasse = e => (ok(e) ? ENERGIEKLASSEN.find(([, g]) => e < g)[0] : '
 const leerePeriode = () => ({ id: neueId('ep'), von: '', bis: '', kwh: '', ww: '', kf: '', kfQuelle: '', strom: '' });
 function leereEnergie() {
   return { art: '', flaeche: '', flaecheQuelle: '', traegerId: '',
+    // Ausweisart: Anlass, Stichtag, Wohneinheiten, Bauantrag vor 01.11.1977, WSchV-1977-Niveau, Wahl bei Wahlrecht
+    anlass: '', stichtag: '', we: '', ba77: '', wschv77: '', ausweis: '',
     perioden: [leerePeriode(), leerePeriode(), leerePeriode()],
     vergleich: leerNW(),
     bedarf: { gt: leerNW(), eg: leerNW(), qww: leerNW() } };
 }
+// Welche Ausweisart ist zulässig? Regeln aus dem Gedächtnis bzw. Nutzer-Ausarbeitung GEG→GModG (Abschn. 6.2) – alle prüfbedürftig.
+// Ergebnis: pflicht 'bedarf' | '' (Wahlrecht) | null (Angaben fehlen); ausweis = tatsächlich gezeigter Teil.
+const AUSWEIS_QUELLEN = {
+  neubau: 'GEG § 80 Abs. 1 (Neubau, Erweiterung) – prüfen',
+  nwg27: 'GModG ab 01.01.2027: Nichtwohngebäude nur Bedarfsausweis (Ausarbeitung GEG→GModG, Abschn. 6.2) – prüfen',
+  wg77: 'GEG § 80 Abs. 3 (Wohngebäude < 5 Wohnungen, Bauantrag vor 01.11.1977, WSchV 1977 nicht erreicht) – prüfen',
+  wahl: 'GEG § 80 Abs. 3 (Wahlrecht Bedarfs- oder Verbrauchsausweis) – prüfen'
+};
+function ausweisRegel(E) {
+  const fehlt = [];
+  const f = (bed, pfad, text) => { if (!bed) fehlt.push({ pfad, text }); return bed; };
+  f(E.art === 'wohn' || E.art === 'nichtwohn', 'energie.art', 'Gebäudeart wählen');
+  f(['neubau', 'bestand', 'aushang'].includes(E.anlass), 'energie.anlass', 'Anlass des Ausweises wählen');
+  const raus = (pflicht, grund, quelle) => {
+    const ausweis = pflicht === 'bedarf' ? 'bedarf' : (pflicht === '' && ['verbrauch', 'bedarf'].includes(E.ausweis) ? E.ausweis : '');
+    if (pflicht === '' && !ausweis) fehlt.push({ pfad: 'energie.ausweis', text: 'Wahlrecht: Verbrauchs- oder Bedarfsausweis wählen' });
+    return { pflicht, ausweis, grund, quelle, fehlt };
+  };
+  if (fehlt.length) return raus(null, '', '');
+  if (E.anlass === 'neubau') return raus('bedarf', 'Neubau oder Erweiterung: Der Ausweis beruht auf dem berechneten Bedarf – Verbrauchsdaten gibt es noch nicht.', AUSWEIS_QUELLEN.neubau);
+  if (E.art === 'nichtwohn') {
+    if (!f(['bis2026', 'ab2027'].includes(E.stichtag), 'energie.stichtag', 'Ausstellungsdatum (bis 31.12.2026 / ab 01.01.2027) wählen')) return raus(null, '', '');
+    if (E.stichtag === 'ab2027') return raus('bedarf', 'Nichtwohngebäude ab 01.01.2027: nur noch Bedarfsausweis (Effizienzklassen A bis G, Anlage 10a GModG). Gilt auch für gemischt genutzte Gebäude.', AUSWEIS_QUELLEN.nwg27);
+    return raus('', 'Nichtwohngebäude, Ausstellung bis 31.12.2026: Wahlrecht zwischen Bedarfs- und Verbrauchsausweis.', AUSWEIS_QUELLEN.wahl);
+  }
+  if (!f(['unter5', 'ab5'].includes(E.we), 'energie.we', 'Anzahl der Wohnungen wählen')) return raus(null, '', '');
+  if (E.we === 'unter5') {
+    if (!f(['ja', 'nein'].includes(E.ba77), 'energie.ba77', 'Bauantrag vor dem 01.11.1977? wählen')) return raus(null, '', '');
+    if (E.ba77 === 'ja') {
+      if (!f(['ja', 'nein'].includes(E.wschv77), 'energie.wschv77', 'Wärmeschutz auf Niveau der WSchV 1977? wählen')) return raus(null, '', '');
+      if (E.wschv77 === 'nein') return raus('bedarf', 'Wohngebäude mit weniger als 5 Wohnungen, Bauantrag vor dem 01.11.1977 und Wärmeschutz unter dem Niveau der WSchV 1977: Bedarfsausweis ist Pflicht.', AUSWEIS_QUELLEN.wg77);
+    }
+  }
+  return raus('', 'Wohngebäude im Bestand: Wahlrecht zwischen Bedarfs- und Verbrauchsausweis.', AUSWEIS_QUELLEN.wahl);
+}
+
 // Verbrauchskennwert: Heizanteil mit Klimafaktor bereinigt, Warmwasser unbereinigt, Mittel über die Perioden (je 12 Monate)
 // Bedarf (vereinfacht, Gradtagzahlverfahren): H = (Φ_HL,Geb − Σ Φ_RH) / (20 °C − θ_e); Q_h = H · G_t20/15 · 24 h / 1000
 function energieKennwerte(P, G) {
@@ -1065,7 +1109,7 @@ function energieKennwerte(P, G) {
 }
 
 if (typeof module !== 'undefined') module.exports = {
-  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, leereEnergie, leerePeriode, energieKennwerte,
+  ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, leereEnergie, leerePeriode, energieKennwerte,
   NORMSTAND, VERFAHREN, HINWEIS_2017, QUELLE_LAASCH, QUELLE_WBS, formeln, ANGRENZUNG, num, fmt, fmtV, ok, einheitenPruefung, einheitProdukt, EINH,
   leeresProjekt, leererRaum, leereFlaeche, leereTeilflaeche, neueId, raumHatEingaben, entwurfUebernehmen, neuerRaum, raumDuplizieren, raumLoeschen, rechneRaum, rechneGebaeude, bauteilAusWaermeschutz, leseBauteilDatei, FH21_BAUTEILE_KEY, rhModusVon
 };
@@ -1154,7 +1198,14 @@ const BEGRIFFE = {
   theta_tr: { z: 'θ_tr', n: 'Temperatur der Überströmluft', e: '°C', t: 'Temperatur des Raums, aus dem die Luft nachströmt (meist 20 °C).' },
   nminRaum: { z: 'n_min,i', n: 'Mindestluftwechsel für diesen Raum', e: '1/h', t: 'Leer lassen, dann gilt n_min der Raumart. Eintragen, wenn der Raum abweicht – z. B. 0, wenn die Lüftungsanlage die Mindestluft liefert (so im wbs-Musterbeispiel bei allen Räumen mit Zu- oder Abluft). Dann eine Begründung als Quelle angeben.' },
   // Energieausweis (Paragrafen und Bezüge aus dem Gedächtnis – gegen GEG-Text bzw. DIN V 18599 prüfen)
-  eArt: { z: '', n: 'Gebäudeart', e: '', t: 'Wohngebäude: dient überwiegend dem Wohnen (auch Wohn-, Alten- und Pflegeheime). Nichtwohngebäude: alle anderen, z. B. Kita, Schule, Büro (GEG § 3, prüfen). Danach richten sich die Bezugsfläche (A_N oder Nettogrundfläche) und die Einordnung: Wohngebäude bekommen eine Effizienzklasse, Nichtwohngebäude einen Vergleichswert ihrer Gebäudekategorie.' },
+  eAusweisart: { z: '', n: 'Welcher Ausweis?', e: '', t: 'Ob ein Verbrauchs- oder Bedarfsausweis ausgestellt werden darf, hängt vom Anlass, der Gebäudeart, der Zahl der Wohnungen, dem Baujahr (Bauantrag) und dem Wärmeschutz ab. Die App prüft die Regeln nach GEG § 80 und für Nichtwohngebäude ab 2027 nach GModG und zeigt danach nur den passenden Teil. Alle Regeln aus dem Gedächtnis bzw. aus deiner Ausarbeitung – gegen den Gesetzestext prüfen.' },
+  eAnlass: { z: '', n: 'Anlass', e: '', t: 'Neubau oder Erweiterung: Ausweis nach Fertigstellung, immer auf Grundlage des Bedarfs. Verkauf, Vermietung, Verpachtung, Leasing: Ausweis ist potenziellen Käufern bzw. Mietern vorzulegen. Aushang: in Gebäuden mit Behördennutzung bzw. starkem Publikumsverkehr ab einer Mindestfläche (GEG § 80, prüfen).' },
+  eStichtag: { z: '', n: 'Ausstellung', e: '', t: 'Bis 31.12.2026 gilt für den Energieausweis das GEG 2024. Ab 01.01.2027 gelten die Energieausweis-Regeln des GModG (Artikel 2): u. a. für Nichtwohngebäude nur noch Bedarfsausweise mit Klassen A bis G, digitale Form. Ausweise bis 31.12.2026 bleiben zehn Jahre gültig. Stichtage prüfen.' },
+  eWE: { z: '', n: 'Wohnungen im Gebäude', e: '', t: 'Anzahl der Wohnungen (Wohneinheiten) im ganzen Gebäude. Unter 5 Wohnungen kann bei alten Gebäuden ein Bedarfsausweis Pflicht sein; ab 5 Wohnungen besteht Wahlrecht (GEG § 80 Abs. 3, prüfen).' },
+  eBa77: { z: '', n: 'Bauantrag vor dem 01.11.1977', e: '', t: 'Stichtag der ersten Wärmeschutzverordnung (WSchV 1977). Maßgeblich ist das Datum des Bauantrags bzw. der Bauanzeige, nicht das Baujahr. Bei „nein“ besteht Wahlrecht (GEG § 80 Abs. 3, prüfen).' },
+  eWschv77: { z: '', n: 'Wärmeschutz auf Niveau der WSchV 1977', e: '', t: '„ja“, wenn das Gebäude schon bei Fertigstellung das Anforderungsniveau der WSchV 1977 eingehalten hat oder später durch Modernisierung darauf gebracht wurde. Dann besteht Wahlrecht, sonst ist der Bedarfsausweis Pflicht (GEG § 80 Abs. 3, prüfen). Nachweis z. B. über Baubeschreibung oder Sanierungsunterlagen.' },
+  eWahl: { z: '', n: 'Welchen Ausweis rechnen?', e: '', t: 'Bei Wahlrecht entscheidet der Eigentümer. Verbrauchsausweis: einfach, aus drei Jahren Abrechnung, aber abhängig vom Nutzerverhalten. Bedarfsausweis: unabhängig vom Nutzer, aus Gebäude und Anlagentechnik berechnet – in dieser App nur vereinfacht aus der Heizlast.' },
+  eArt: { z: '', n: 'Gebäudeart', e: '', t: 'Wohngebäude: dient überwiegend dem Wohnen (auch Wohn-, Alten- und Pflegeheime). Nichtwohngebäude: alle anderen, z. B. Kita, Schule, Büro (GEG § 3, prüfen). Gemischt genutzte Gebäude bekommen ab 2027 einen Bedarfsausweis wie Nichtwohngebäude (GModG, prüfen). Danach richten sich die Bezugsfläche (A_N oder Nettogrundfläche) und die Einordnung: Wohngebäude bekommen eine Effizienzklasse, Nichtwohngebäude einen Vergleichswert ihrer Gebäudekategorie.' },
   AN: { z: 'A_N', n: 'Gebäudenutzfläche', e: 'm²', t: 'Bezugsfläche für Wohngebäude nach GEG § 3 (prüfen). Sie ist nicht die Wohnfläche nach WoFlV und nicht die Nettogrundfläche, sondern eine Rechengröße aus dem beheizten Gebäudevolumen: A_N = Faktor · V_e (V_e aus Außenmaßen; der Faktor hängt von der mittleren Geschosshöhe ab). Beim Verbrauchsausweis darf A_N ersatzweise aus der Wohnfläche mal einem pauschalen Faktor bestimmt werden (anderer Faktor bei beheiztem Keller). A_N ist meist größer als die Wohnfläche, der Kennwert je m² fällt dadurch kleiner aus. Faktoren und Fundstelle (GEG bzw. Bekanntmachung der Regeln für Energieverbrauchswerte) mit dem Gesetzestext prüfen.' },
   NGF: { z: 'A_NGF', n: 'Bezugsfläche Nichtwohngebäude (Nettogrundfläche)', e: 'm²', t: 'Nettogrundfläche des beheizten bzw. gekühlten Gebäudeteils nach DIN V 18599-1: Grundfläche zwischen den aufgehenden Bauteilen (Innenmaße), alle Geschosse. Unbeheizte Bereiche (Lager, Technik ohne Heizung, Garage) zählen nicht. In DIN 277 heißt die entsprechende Fläche heute Netto-Raumfläche (NRF); dort zählen auch unbeheizte Räume mit. Abgrenzung mit DIN V 18599-1 prüfen.' },
   flaecheQuelle: { z: '', n: 'Quelle der Fläche', e: '', t: 'Woher die Fläche stammt, damit sie nachprüfbar ist: z. B. „Flächenberechnung DIN 277, Plan …“, „A_N = Faktor · V_e, V_e = … m³“ oder „Wohnfläche WoFlV · Faktor“. Bei einer Umrechnung den Rechenweg angeben.' },
@@ -1679,6 +1730,34 @@ function energieG() {
   return { geb: G.geb, te: st ? num(st.te.wert) : NaN };
 }
 const energieK = () => energieKennwerte(S, energieG());
+const energieAW = () => ausweisRegel(S.energie);
+// fehlende Angaben im Energieausweis: Ausweisart, dann nur der gewählte Teil (Verbrauch oder Bedarf)
+function energieFehlt() {
+  const A = energieAW();
+  if (!A.ausweis) return A.fehlt;
+  const K = energieK();
+  return A.fehlt.concat(A.ausweis === 'verbrauch' ? K.verbrauch.fehlt : K.bedarf.fehlt);
+}
+function rAusweisart(E, A) {
+  const ja = [['', '— wählen —'], ['ja', 'ja'], ['nein', 'nein']];
+  const fragen = [`<label class="feld">Gebäudeart ${info('eArt')} ${sel('energie.art', 'energie.art', [['', '— wählen —'], ['wohn', 'Wohngebäude'], ['nichtwohn', 'Nichtwohngebäude (z. B. Kita, Büro, gemischt genutzt)']])}</label>`,
+    `<label class="feld">Anlass ${info('eAnlass')} ${sel('energie.anlass', 'energie.anlass', [['', '— wählen —'], ['neubau', 'Neubau oder Erweiterung'], ['bestand', 'Verkauf, Vermietung, Verpachtung, Leasing'], ['aushang', 'Aushang in öffentlichen Gebäuden']])}</label>`,
+    `<label class="feld">Ausstellung ${info('eStichtag')} ${sel('energie.stichtag', 'energie.stichtag', [['', '— wählen —'], ['bis2026', 'bis 31.12.2026 (GEG 2024)'], ['ab2027', 'ab 01.01.2027 (GModG)']])}</label>`];
+  if (E.art === 'wohn' && E.anlass && E.anlass !== 'neubau') {
+    fragen.push(`<label class="feld">Wohnungen im Gebäude ${info('eWE')} ${sel('energie.we', 'energie.we', [['', '— wählen —'], ['unter5', 'weniger als 5'], ['ab5', '5 oder mehr']])}</label>`);
+    if (E.we === 'unter5') fragen.push(`<label class="feld">Bauantrag vor dem 01.11.1977? ${info('eBa77')} ${sel('energie.ba77', 'energie.ba77', ja)}</label>`);
+    if (E.we === 'unter5' && E.ba77 === 'ja') fragen.push(`<label class="feld">Wärmeschutz mindestens auf Niveau der WSchV 1977? ${info('eWschv77')} ${sel('energie.wschv77', 'energie.wschv77', ja)}</label>`);
+  }
+  let erg = '';
+  if (A.pflicht === 'bedarf') erg = `<div class="ausweis-erg pflicht"><b>Bedarfsausweis ist Pflicht.</b> ${esc(A.grund)}<div class="klein">Fundstelle: ${esc(A.quelle)}</div></div>`;
+  else if (A.pflicht === '') erg = `<div class="ausweis-erg wahl"><b>Wahlrecht.</b> ${esc(A.grund)}<div class="klein">Fundstelle: ${esc(A.quelle)}</div>
+      <label class="feld" style="margin-top:8px">Welchen Ausweis rechnen? ${info('eWahl')} ${sel('energie.ausweis', 'energie.ausweis', [['', '— wählen —'], ['verbrauch', 'Verbrauchsausweis'], ['bedarf', 'Bedarfsausweis (hier vereinfacht)']])}</label></div>`;
+  else erg = '<p class="hinweis klein">Erst die Fragen beantworten – danach zeigt die App, welcher Ausweis zulässig ist, und nur den passenden Teil.</p>';
+  const aushang = E.anlass === 'aushang' ? `<p class="hinweis klein">Aushangpflicht (GEG § 80 Abs. 6 und 7, prüfen): Gebäude mit behördlicher Nutzung über 250 m² Nutzfläche sowie Gebäude mit starkem Publikumsverkehr über 500 m², wenn ein Ausweis vorliegt.</p>` : '';
+  return `<div class="karte"><h3>Welcher Ausweis? ${info('eAusweisart')}</h3>
+    <div class="reihe drei">${fragen.join('')}</div>${erg}${aushang}
+    <p class="hinweis klein"><span class="pruefen" style="display:inline">Regeln aus dem Gedächtnis bzw. aus deiner Ausarbeitung GEG → GModG – gegen den Gesetzestext prüfen.</span></p></div>`;
+}
 // Farbskala: Wohngebäude mit Effizienzklassen, Nichtwohngebäude mit Vergleichswert
 function energieSkala(wert, art, vergleich) {
   if (!ok(wert)) return '';
@@ -1695,7 +1774,7 @@ function energieSkala(wert, art, vergleich) {
     <div class="es-achse"><span>0</span><span>${W(max, 0)} kWh/(m²·a)</span></div></div>`;
 }
 function rEnergie() {
-  const E = S.energie, N = S.normwerte, K = energieK(), V = K.verbrauch;
+  const E = S.energie, N = S.normwerte, K = energieK(), V = K.verbrauch, AW = energieAW();
   const trOpts = [['', '— Energieträger wählen —']].concat(N.traeger.map(t => [t.id, `${t.name || '(ohne Namen)'} – f_p ${nwText(t.fp, 2, '')}`]));
   const kopf = `<tr><th></th><th>Größe</th><th>Zeichen</th><th>Wert</th><th>Einheit</th><th>Quelle ${info('quelle')}</th><th>geprüft ${info('geprueft')}</th><th>Status ${info('status')}</th></tr>`;
   const weg = id => `<button class="btn-icon no-print" data-a="nw-weg" data-art="traeger" data-id="${id}" title="Zeile löschen">×</button>`;
@@ -1715,24 +1794,25 @@ function rEnergie() {
   return `<div class="karte"><h2>Energieausweis – Lern- und Vorplanungswerkzeug</h2>
     <p class="hinweis">Zwei Arten: Der <b>Verbrauchsausweis</b> wertet die gemessenen Verbräuche dreier Jahre aus, der Heizanteil wird mit dem Klimafaktor des Deutschen Wetterdienstes auf ein Normjahr umgerechnet. Der <b>Bedarfsausweis</b> berechnet den Energiebedarf aus Gebäude und Anlagentechnik – bei Nichtwohngebäuden nach DIN V 18599 (Zonen, Heizung, Warmwasser, Beleuchtung, Lüftung, Kühlung). Diese App rechnet den Bedarf nur <b>vereinfacht</b> aus der Heizlast über die Gradtagzahl – als Lernwert, nicht als Bedarfsausweis.
     Kein amtlicher Energieausweis: Ausstellen dürfen nur Berechtigte; ab 2027 ändert das GModG Form und Inhalt (Ausweise bis 31.12.2026 gelten zehn Jahre).</p></div>
-  <div class="karte"><h3>Grunddaten</h3>
-    <div class="reihe drei"><label class="feld">Gebäudeart ${info('eArt')} ${sel('energie.art', 'energie.art', [['', '— wählen —'], ['wohn', 'Wohngebäude'], ['nichtwohn', 'Nichtwohngebäude (z. B. Kita)']])}</label>
-      ${feld(E.art === 'wohn' ? 'Gebäudenutzfläche A<sub>N</sub> ' + info('AN') : 'Bezugsfläche (Nettogrundfläche) ' + info('NGF'), 'energie.flaeche', 'energie.flaeche', 'm²', 'z')}
+  ${rAusweisart(E, AW)}
+  <div class="karte"${AW.ausweis ? '' : ' hidden'}><h3>Grunddaten</h3>
+    <div class="reihe">${feld(E.art === 'wohn' ? 'Gebäudenutzfläche A<sub>N</sub> ' + info('AN') : 'Bezugsfläche (Nettogrundfläche) ' + info('NGF'), 'energie.flaeche', 'energie.flaeche', 'm²', 'z')}
       ${feld('Quelle der Fläche ' + info('flaecheQuelle'), 'energie.flaecheQuelle', 'energie.flaecheQuelle', '', 't', 'placeholder="z. B. Flächenberechnung DIN 277, Plan …"')}</div>
     <label class="feld">Energieträger für Heizung und Warmwasser ${info('traeger')} ${sel('energie.traegerId', 'energie.traegerId', trOpts)}</label>
     <div class="tabwrap"><table class="tab">${kopf}${tr}</table></div>
     <button class="btn btn-klein" style="margin-top:8px" data-a="nw-neu" data-art="traeger">+ Energieträger</button></div>
-  <div class="karte"><h3>Verbrauchsausweis ${info('verbrauchsausweis')}</h3>
+  <div class="karte"${AW.ausweis === 'verbrauch' ? '' : ' hidden'}><h3>Verbrauchsausweis ${info('verbrauchsausweis')}</h3>
     <p class="hinweis klein">Je Zeile ein Abrechnungsjahr (12 Monate). Verbrauch als Endenergie in kWh (Gas: m³ · Brennwert aus der Abrechnung). Heizanteil = Verbrauch − Warmwasser, bereinigt mit dem Klimafaktor; Warmwasser bleibt unbereinigt.</p>
     <div class="tabwrap"><table class="tab"><tr><th>#</th><th>Abrechnungszeitraum ${info('abrZeitraum')}</th><th class="zahl">Verbrauch Heizung + WW ${info('eVerbrauch')}<br>kWh</th><th class="zahl">davon Warmwasser ${info('eWW')}<br>kWh</th><th class="zahl">Klimafaktor ${info('klimafaktor')}<br>–</th><th>Quelle Klimafaktor ${info('kfQuelle')}</th><th class="zahl">bereinigt ${info('bereinigt')}<br>kWh</th>${E.art === 'nichtwohn' ? `<th class="zahl">Strom (optional) ${info('eStromV')}<br>kWh</th>` : ''}</tr>${per}</table></div>
     <div class="tabwrap" style="margin-top:10px"><table class="tab">${kopf}${vglZeile}</table></div>
     <div data-o="e-verbrauch">${energieVerbrauchHtml(K)}</div></div>
-  <div class="karte"><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert) ${info('bedarfsausweis')}</h3>
+  <div class="karte"${AW.ausweis === 'bedarf' ? '' : ' hidden'}><h3>Bedarf – vereinfacht aus der Heizlast (Lernwert) ${info('bedarfsausweis')}</h3>
     <p class="hinweis klein">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>); Q<sub>h</sub> = H · G<sub>t20/15</sub> · 24 h / 1000; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub>. Ohne solare und innere Gewinne, ohne Hilfsenergie – liegt deshalb eher zu hoch. Kein Ersatz für DIN V 18599.</p>
     <div class="tabwrap"><table class="tab">${kopf}
       ${nwZeile('Gradtagzahl (Heizgrenze 15 °C, Innen 20 °C)', 'G<sub>t20/15</sub>', 'Kd/a', 'energie.bedarf.gt', 'energie.bedarf.gt', '<td></td>', 'Gt')}
       ${nwZeile('Anlagenaufwandszahl Heizung', 'e<sub>g</sub>', '–', 'energie.bedarf.eg', 'energie.bedarf.eg', '<td></td>', 'eg')}
       ${nwZeile('Warmwasserbedarf (Endenergie)', 'q<sub>w</sub>', 'kWh/(m²·a)', 'energie.bedarf.qww', 'energie.bedarf.qww', '<td></td>', 'qw')}</table></div>
+    ${E.art === 'nichtwohn' && E.stichtag === 'ab2027' ? '<p class="hinweis klein">Ab 2027 bekommen Nichtwohngebäude Effizienzklassen A bis G (Anlage 10a GModG). Die App zeigt dafür noch keine Klasse – Grenzen fehlen.</p>' : ''}
     <div data-o="e-bedarf">${energieBedarfHtml(K)}</div></div>`;
 }
 const eKw = (t, x, ik = '', e = 'kWh/(m²·a)') => `<div>${t}${ik ? ' ' + info(ik) : ''}<b>${ok(x) ? W(x, 1) + ' ' + e : '–'}</b></div>`;
@@ -1762,12 +1842,14 @@ function beschreibungHtml(t) {
 function energieBlattHtml() {
   const E = S.energie;
   if (!E.art) return '';
-  const K = energieK(), V = K.verbrauch, B = K.bedarf, N = S.normwerte;
+  const K = energieK(), V = K.verbrauch, B = K.bedarf, N = S.normwerte, AW = energieAW();
   const tr = N.traeger.find(t => t.id === E.traegerId);
+  const awTxt = AW.pflicht === 'bedarf' ? 'Bedarfsausweis Pflicht' : AW.pflicht === '' ? `Wahlrecht – gewählt: ${AW.ausweis === 'verbrauch' ? 'Verbrauchsausweis' : AW.ausweis === 'bedarf' ? 'Bedarfsausweis' : '–'}` : '<span class="no">Angaben unvollständig</span>';
   const stTxt = n => { const [c, t] = nwStatus(n); return `<span class="${c}">${t}</span>`; };
   const nwZ = (t, n, d, e) => `<tr><td>${t}</td><td class="z">${n && ok(num(n.wert)) ? W(num(n.wert), d) : '–'}</td><td>${e}</td><td>${esc((n && n.quelle) || '–')}</td><td>${stTxt(n)}</td></tr>`;
   const grund = `<div class="block"><table><thead><tr><th>Grunddaten</th><th class="z">Wert</th><th>Einheit</th><th>Quelle</th><th>Status</th></tr></thead><tbody>
     <tr><td>Gebäudeart</td><td class="z">${E.art === 'wohn' ? 'Wohngebäude' : 'Nichtwohngebäude'}</td><td></td><td></td><td></td></tr>
+    <tr><td>Ausweisart</td><td class="z">${awTxt}</td><td></td><td>${esc(AW.quelle || '–')}</td><td>${AW.quelle ? '<span class="pr">prüfen</span>' : ''}</td></tr>
     <tr><td>${E.art === 'wohn' ? 'Gebäudenutzfläche A<sub>N</sub>' : 'Bezugsfläche (Nettogrundfläche)'}</td><td class="z">${ok(K.A) ? W(K.A, 2) : '–'}</td><td>m²</td><td>${esc(E.flaecheQuelle || '–')}</td><td></td></tr>
     ${tr ? nwZ(`Primärenergiefaktor f<sub>p</sub> (${esc(tr.name || '?')})`, tr.fp, 2, '–') : '<tr><td>Energieträger</td><td colspan="4"><span class="no">nicht gewählt</span></td></tr>'}</tbody></table></div>`;
   const per = E.perioden.map((p, i) => { const R = V.perioden[i]; const d = x => (x ? x.split('-').reverse().join('.') : '–');
@@ -1789,7 +1871,7 @@ function energieBlattHtml() {
       <p style="font-size:7.8pt">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>) = (${W(G.geb.phiHL, 0)} − ${W(B.phiRH, 0)}) W / ${W(20 - energieG().te, 1)} K = ${W(B.H, 0)} W/K; Q<sub>h</sub> = H · G<sub>t</sub> · 24 h / 1000 = ${W(B.Qh, 0)} kWh/a; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub> = ${W(B.qh, 1)} · ${W(num(E.bedarf.eg.wert), 2)} + ${W(num(E.bedarf.qww.wert), 1)} = ${W(B.eEnd, 1)} kWh/(m²·a). Ohne solare und innere Gewinne.</p>` : fehl(B.fehlt, 'Bedarf')}`;
   const kl = E.art === 'wohn' ? `<p style="font-size:7.8pt">Effizienzklassen: ${esc(ENERGIEKLASSEN_QUELLE.text)}${ENERGIEKLASSEN_QUELLE.geprueft ? '' : ' – noch gegen den Gesetzestext zu prüfen'}.</p>` : '';
   return `<h2><span class="nr">6</span>Energiekennwerte (Lern- und Vorplanungswerkzeug, kein Energieausweis)</h2>
-    ${grund}${verbrauch}${bedarf}${kl}
+    ${grund}${AW.ausweis === 'bedarf' ? '' : verbrauch}${AW.ausweis === 'verbrauch' ? '' : bedarf}${kl}
     <p style="font-size:7.8pt;color:#5b6470">Kein amtlicher Energieausweis: Ausstellen dürfen nur Berechtigte. Ab 2027 ändert das GModG Form und Inhalt des Energieausweises.</p>`;
 }
 // Live-Aktualisierung im Tab „Energieausweis“ (ohne Neuaufbau, damit der Cursor im Feld bleibt)
@@ -2056,7 +2138,7 @@ function tabStatus() {
   st.normwerte = S.raeume.length ? (nwFehlt ? 'no' : 'ok') : '';
   st.raum = S.raeume.length ? (G.raeume.every(R => R.vollstaendig) ? 'ok' : 'no') : '';
   st.tabelle = G.nachweis ? (G.nachweis.erfuellt ? 'ok' : 'no') : (S.raeume.length ? 'no' : '');
-  if (S.energie.art) { const K = energieK(); st.energie = K.verbrauch.vollstaendig || K.bedarf.vollstaendig ? 'ok' : 'no'; }
+  if (S.energie.art || S.energie.anlass) st.energie = energieFehlt().length ? 'no' : 'ok';
   return st;
 }
 function zeigeTabStatus() {
@@ -2130,10 +2212,7 @@ function fehltEintraege() {
     if (g.muFehlt) add('glaser', `Bauteil „${b.name}“: μ-Wert fehlt (${g.muFehlt.join(', ')})`);
     else if (g.ok === false) add('glaser', `Bauteil „${b.name}“: Tauwasser unzulässig`);
   });
-  if (S.energie.art) {
-    const K = energieK();
-    if (!K.verbrauch.vollstaendig && !K.bedarf.vollstaendig) K.bedarf.fehlt.forEach(x => add('energie', x.text, x.pfad));
-  }
+  if (S.energie.art || S.energie.anlass) energieFehlt().forEach(x => add('energie', x.text, x.pfad));
   return L;
 }
 const fbLink = (x, mitOrt) => `<button type="button" class="fb-link" data-a="geh-zu" data-tab="${x.tab}" data-ziel="${esc(x.pf)}" data-raum="${esc(x.raum)}">${idx(esc(mitOrt && x.ort ? x.ort + ': ' + x.text : x.text))}</button>`;
@@ -2476,7 +2555,7 @@ function markiere() {
   if (RE && raumHatEingaben(gewaehlt())) RE.fehlt.forEach(x => (x.pfad.startsWith('raum.') ? raum : glob).add(x.pfad));
   if (G.fehltWE && S.raeume.length) glob.add('projekt.phiWE');
   // Energieausweis: fehlende Felder erst rot, wenn die Gebäudeart gewählt ist
-  if (tab === 'energie' && S.energie.art) { const K = energieK(); K.verbrauch.fehlt.concat(K.bedarf.fehlt).forEach(x => glob.add(x.pfad)); }
+  if (tab === 'energie' && (S.energie.art || S.energie.anlass)) energieFehlt().forEach(x => glob.add(x.pfad));
   document.querySelectorAll('[data-pf]').forEach(el => {
     const pf = el.dataset.pf;
     el.classList.toggle('fehlt', (pf.startsWith('raum.') ? raum : glob).has(pf));

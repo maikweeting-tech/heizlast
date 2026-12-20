@@ -334,3 +334,9 @@ body:not(.einsteiger) .einst { display: none !important; }
 .nd-reihe { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
 .nd-reihe .feld { width: 7em; margin: 0; } .nd-reihe .nd-q { flex: 1; min-width: 12em; }
 @media (max-width: 600px) { .schritt { flex-wrap: wrap; } .schritt > .btn { margin-left: 42px; } }
+
+/* Energieausweis: Ergebnis der Ausweisart-Abfrage */
+.ausweis-erg { border-radius: 8px; padding: 10px 12px; margin: 4px 0 10px; font-size: .92rem; border-left: 4px solid; }
+.ausweis-erg.pflicht { background: var(--rot-hell, #fbe4e4); border-color: var(--rot, #A33232); }
+.ausweis-erg.wahl { background: var(--gruen-hell, #e2efda); border-color: var(--gruen, #2F6F43); }
+.ausweis-erg .klein { margin-top: 4px; color: var(--text2, #4f5660); }
