@@ -68,6 +68,7 @@ function sel(b, pf, opts, rerender = true, cls = '') {
   return `<select data-b="${b}"${pf ? ` data-pf="${pf}"` : ''}${rerender ? ' data-r="1"' : ''} class="${cls}">${opts.map(([val, txt]) => `<option value="${esc(val)}"${String(val) === String(v) ? ' selected' : ''}>${esc(txt)}</option>`).join('')}</select>`;
 }
 function nwStatus(n) {
+  if (n && mehrdeutig(n.wert)) return ['no', 'mehrdeutig'];
   if (!n || !ok(num(n.wert))) return ['no', 'Wert fehlt'];
   if (!String(n.quelle || '').trim()) return ['no', 'Quelle fehlt'];
   if (!n.geprueft) return ['pr', 'prüfen'];
@@ -340,7 +341,7 @@ function rGlaser() {
 // Heizlast-Ergebnis und Norm-Außentemperatur für den vereinfachten Bedarf
 function energieG() {
   const st = S.normwerte.standorte.find(s => s.id === S.projekt.standortId);
-  return { geb: G.geb, te: st ? num(st.te.wert) : NaN };
+  return { geb: G.geb, te: st ? num(st.te.wert) : NaN, raumflaeche: G.raeume.reduce((a, R) => a + (ok(R.w.A) ? R.w.A : 0), 0) };
 }
 const energieK = () => energieKennwerte(S, energieG());
 const energieAW = () => ausweisRegel(S.energie);
@@ -476,18 +477,19 @@ function rEnergie() {
 const eKw = (t, x, ik = '', e = 'kWh/(m²·a)') => `<div>${t}${ik ? ' ' + info(ik) : ''}<b>${ok(x) ? W(x, 1) + ' ' + e : '–'}</b></div>`;
 const eKlasse = k => (k ? `<div>Effizienzklasse ${info('effKlasse')}<b>${esc(k)}</b></div>` : '');
 const eKlHinweis = () => (S.energie.art === 'wohn' ? `<p class="hinweis klein">Klassengrenzen: ${esc(ENERGIEKLASSEN_QUELLE.text)}${ENERGIEKLASSEN_QUELLE.geprueft ? '' : ' – <span class="pruefen" style="display:inline">noch gegen den Gesetzestext prüfen</span>'}.</p>` : '');
+const eWarnung = K => (K.flaecheWarnung ? `<div class="fehlliste" role="alert"><h3>Bezugsfläche prüfen</h3><p style="margin:0">${esc(K.flaecheWarnung)}</p></div>` : '');
 const eFehl = (fehlt, was) => `<div class="fehlliste"><h3>${was} unvollständig – kein Ergebnis</h3><ul>${fehlt.map(x => `<li>${esc(x.text)}</li>`).join('')}</ul></div>`;
 function energieVerbrauchHtml(K) {
   const V = K.verbrauch, art = S.energie.art;
   if (!V.vollstaendig) return eFehl(V.fehlt, 'Verbrauchsausweis');
-  return `<div class="ergebnis">${eKw('Endenergiekennwert e<sub>End</sub>', V.eEnd, 'eEnd')}${eKw('Primärenergiekennwert e<sub>P</sub>', V.ePrim, 'eP')}${ok(V.eStrom) ? eKw('Stromkennwert', V.eStrom, 'eStrom') : ''}${eKlasse(V.klasse)}</div>
+  return `${eWarnung(K)}<div class="ergebnis">${eKw('Endenergiekennwert e<sub>End</sub>', V.eEnd, 'eEnd')}${eKw('Primärenergiekennwert e<sub>P</sub>', V.ePrim, 'eP')}${ok(V.eStrom) ? eKw('Stromkennwert', V.eStrom, 'eStrom') : ''}${eKlasse(V.klasse)}</div>
     <div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(V.eEnd, art, K.vergleich)}${eKlHinweis()}
     <p class="hinweis klein">e<sub>End</sub> = Σ (Heizanteil · Klimafaktor + Warmwasser) / (${V.n} Jahre · ${W(K.A, 1)} m²); e<sub>P</sub> = e<sub>End</sub> · f<sub>p</sub> = ${W(V.eEnd, 1)} · ${W(K.fp, 2)}.</p>`;
 }
 function energieBedarfHtml(K) {
   const B = K.bedarf;
   if (!B.vollstaendig) return eFehl(B.fehlt, 'Bedarf');
-  return `<div class="ergebnis"><div>H ${info('Hges')}<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub> ${info('Qh')}<b>${W(B.Qh, 0)} kWh/a</b></div>${eKw('Endenergie', B.eEnd, 'eEnd')}${eKw('Primärenergie', B.ePrim, 'eP')}${eKlasse(B.klasse)}</div>
+  return `${eWarnung(K)}<div class="ergebnis"><div>H ${info('Hges')}<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub> ${info('Qh')}<b>${W(B.Qh, 0)} kWh/a</b></div>${eKw('Endenergie', B.eEnd, 'eEnd')}${eKw('Primärenergie', B.ePrim, 'eP')}${eKlasse(B.klasse)}</div>
     <div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(B.eEnd, S.energie.art, K.vergleich)}${eKlHinweis()}`;
 }
 // Kurzbeschreibung für den Ausdruck: Absätze (Leerzeile) und Zeilenumbrüche bleiben, **fett** wird fett
@@ -529,7 +531,7 @@ function energieBlattHtml() {
       <p style="font-size:7.8pt">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>) = (${W(G.geb.phiHL, 0)} − ${W(B.phiRH, 0)}) W / ${W(20 - energieG().te, 1)} K = ${W(B.H, 0)} W/K; Q<sub>h</sub> = H · G<sub>t</sub> · 24 h / 1000 = ${W(B.Qh, 0)} kWh/a; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub> = ${W(B.qh, 1)} · ${W(num(E.bedarf.eg.wert), 2)} + ${W(num(E.bedarf.qww.wert), 1)} = ${W(B.eEnd, 1)} kWh/(m²·a). Ohne solare und innere Gewinne.</p>` : fehl(B.fehlt, 'Bedarf')}`;
   const kl = E.art === 'wohn' ? `<p style="font-size:7.8pt">Effizienzklassen: ${esc(ENERGIEKLASSEN_QUELLE.text)}${ENERGIEKLASSEN_QUELLE.geprueft ? '' : ' – noch gegen den Gesetzestext zu prüfen'}.</p>` : '';
   return `<h2><span class="nr">6</span>Energiekennwerte (Lern- und Vorplanungswerkzeug, kein Energieausweis)</h2>
-    ${grund}${AW.ausweis === 'bedarf' ? '' : verbrauch}${AW.ausweis === 'verbrauch' ? '' : bedarf}${kl}
+    ${grund}${K.flaecheWarnung ? `<p class="warn" style="font-size:8pt">${esc(K.flaecheWarnung)}</p>` : ''}${AW.ausweis === 'bedarf' ? '' : verbrauch}${AW.ausweis === 'verbrauch' ? '' : bedarf}${kl}
     <p style="font-size:7.8pt;color:#5b6470">Kein amtlicher Energieausweis: Ausstellen dürfen nur Berechtigte. Ab 2027 ändert das GModG Form und Inhalt des Energieausweises.</p>`;
 }
 // Live-Aktualisierung im Tab „Energieausweis“ (ohne Neuaufbau, damit der Cursor im Feld bleibt)
@@ -851,8 +853,8 @@ function fehltEintraege() {
   if (!VERFAHREN[S.optionen.verfahren]) add('projekt', 'Rechenverfahren wählen', 'projekt.verfahren');
   S.bauteile.forEach(b => {
     const n = `Bauteil „${b.name || 'ohne Namen'}“`;
-    if (!ok(num(b.U))) add('bauteile', n + ': U-Wert fehlt', `bt.${b.id}.U`);
-    if (!ok(num(b.dUWB))) add('bauteile', n + ': ΔU_WB fehlt', `bt.${b.id}.dUWB`);
+    if (!ok(num(b.U))) add('bauteile', n + ': U-Wert ' + (mehrdeutig(b.U) ? mehrdeutigText(b.U) : 'fehlt'), `bt.${b.id}.U`);
+    if (!ok(num(b.dUWB))) add('bauteile', n + ': ΔU_WB ' + (mehrdeutig(b.dUWB) ? mehrdeutigText(b.dUWB) : 'fehlt'), `bt.${b.id}.dUWB`);
     if (!String(b.quelle || '').trim()) add('bauteile', n + ': Quelle des U-Werts fehlt', `bt.${b.id}.quelle`);
   });
   G.raeume.forEach((R, i) => {
@@ -1218,7 +1220,18 @@ function markiere() {
     const pf = el.dataset.pf;
     el.classList.toggle('fehlt', (pf.startsWith('raum.') ? raum : glob).has(pf));
   });
+  zahlHinweise();
   if (tab === 'raum') aktualisiereRaum();
+}
+// Mehrdeutige Zahl („1.267“) in irgendeinem Zahlenfeld: Feld rot und Klartext darunter
+function zahlHinweise() {
+  document.querySelectorAll('input[inputmode="decimal"][data-b]').forEach(el => {
+    const m = mehrdeutig(el.value), nx = el.nextElementSibling, da = nx && nx.classList.contains('zahl-hinweis') ? nx : null;
+    el.classList.toggle('mehrdeutig', m);
+    if (!m) { if (da) da.remove(); return; }
+    const h = da || el.insertAdjacentElement('afterend', Object.assign(document.createElement('span'), { className: 'zahl-hinweis' }));
+    h.textContent = mehrdeutigText(el.value);
+  });
 }
 function aktualisiereRaum() {
   const o = k => document.querySelector(`[data-o="${k}"]`);

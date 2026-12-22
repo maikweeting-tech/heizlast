@@ -291,6 +291,34 @@ pruefe('keine Zahl', Number.isNaN(C.num('1,4x')), true);
   pruefe('Klasse Wohngebäude: 120 → D, 29 → A+, 260 → H', [C.energieKlasse(120), C.energieKlasse(29), C.energieKlasse(260)].join(), 'D,A+,H');
 }
 
+// ── Zahleneingabe in deutscher Schreibweise, Plausibilität der Bezugsfläche ──
+{
+  const faelle = [['1267', 1267], ['1267,5', 1267.5], ['1.267,5', 1267.5], ['1.234.567', 1234567], ['1 267', 1267], ['1,267', 1.267],
+    ['0,180', 0.18], ['0.180', 0.18], ['1.8', 1.8], ['0.40', 0.4], ['1267.50', 1267.5], ['-8,0', -8], [1.267, 1.267]];
+  faelle.forEach(([e, s]) => pruefe(`Zahl „${e}“ (${typeof e})`, C.num(e), s));
+  ['1.267', '-1.267', '12.500', '120.000', ' 1.267 '].forEach(e => pruefe(`Zahl „${e}“ mehrdeutig → keine Zahl`, [C.num(e), C.mehrdeutig(e)].join(), 'NaN,true'));
+  ['1,267.5', '1.26.7', 'abc', ''].forEach(e => pruefe(`„${e}“ → keine Zahl, nicht mehrdeutig`, [C.num(e), C.mehrdeutig(e)].join(), 'NaN,false'));
+  // Fall Kita aus der App: Φ/Δθ so gewählt, dass Q_h = 62 251 kWh/a; e_g 0,40, q_w 20, f_p 1,8
+  const nw = w => ({ wert: w, quelle: 'Quelle', geprueft: true });
+  const P = C.leeresProjekt(), E = P.energie;
+  P.normwerte.traeger = [{ id: 't', name: 'Strom (Wärmepumpe)', fp: nw('1.8') }];
+  Object.assign(E, { art: 'nichtwohn', flaeche: '1.267', flaecheQuelle: 'Plan', traegerId: 't' });
+  E.bedarf.gt = nw('3178'); E.bedarf.eg = nw('0.40'); E.bedarf.qww = nw('20');
+  const G = { geb: { phiHL: 62251 * 1000 / 24 / 3178 * 28 }, te: -8, raumflaeche: 1291.65 };
+  let K = C.energieKennwerte(P, G);
+  pruefe('Bezugsfläche „1.267“ → kein Ergebnis, sondern Hinweis', [K.bedarf.vollstaendig, K.bedarf.fehlt.some(x => x.pfad === 'energie.flaeche' && /1267 oder 1,267/.test(x.text))].join(), 'false,true');
+  for (const f of ['1267', '1.267,0']) {
+    E.flaeche = f; K = C.energieKennwerte(P, G);
+    pruefe(`Bezugsfläche „${f}“: Endenergie 62 251 / 1267 · 0,40 + 20 = 39,653`, K.bedarf.eEnd, 39.65304, 1e-6);
+    pruefe(`Bezugsfläche „${f}“: Primärenergie · 1,8 = 71,375`, K.bedarf.ePrim, 71.37547, 1e-6);
+    pruefe(`Bezugsfläche „${f}“: keine Warnung`, K.flaecheWarnung, '');
+  }
+  E.flaeche = '1,267'; K = C.energieKennwerte(P, G);
+  pruefe('Bezugsfläche 1,267 m² → Warnung mit Raumsumme', /unplausibel.*1\.291,65 m²/.test(K.flaecheWarnung), true);
+  pruefe('Warnung: 500 und 3000 m² bei 1291,65 m² Raumfläche, 700 m² nicht', [500, 3000, 700].map(a => !!C.flaechenWarnung(a, 1291.65)).join(), 'true,true,false');
+  pruefe('Warnung ohne Räume: 9 m² ja, 10 m² nein', [9, 10].map(a => !!C.flaechenWarnung(a, 0)).join(), 'true,false');
+}
+
 // ── Gebaute Datei: Syntax aller Skripte, auch der eingebetteten Wärmeschutz-App ──
 {
   const fs = require('fs'), vm = require('vm'), path = require('path');
