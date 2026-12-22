@@ -102,10 +102,19 @@ function formeln(verfahren) {
 const ANGRENZUNG = { aussen: 'außen', erdreich: 'Erdreich', unbeheizt: 'unbeheizt (θ_u bekannt)', unbeheiztBu: 'unbeheizt (b_u aus Tabelle)', beheizt: 'beheizter Nachbarraum' };
 
 // ── Zahlen ────────────────────────────────────────────────────────────────
+// Deutsche Schreibweise: Komma = Dezimaltrennzeichen, Punkt vor Dreiergruppen = Tausendertrennzeichen.
+// Ein einzelner Punkt vor genau drei Ziffern („1.267“) kann 1267 oder 1,267 heißen → nicht raten, keine Zahl.
+// Eindeutig bleiben „0.180“, „1.8“, „1267.50“ (Dezimalpunkt) sowie „1.267,5“ und „1.234.567“ (Tausenderpunkte).
+const ohneLeer = v => String(v === undefined || v === null ? '' : v).replace(/\s/g, '');
+const mehrdeutig = v => typeof v !== 'number' && /^[-+]?[1-9]\d{0,2}\.\d{3}$/.test(ohneLeer(v));
+const mehrdeutigText = v => { const s = ohneLeer(v); return `„${s}“ ist mehrdeutig – ${s.replace('.', '')} oder ${s.replace('.', ',')} schreiben`; };
 function num(v) {
   if (typeof v === 'number') return v;
   if (v === undefined || v === null) return NaN;
-  const s = String(v).trim().replace(/\s/g, '').replace(',', '.');
+  if (mehrdeutig(v)) return NaN;
+  let s = ohneLeer(v);
+  if (/^[-+]?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/.test(s)) s = s.replace(/\./g, '');
+  s = s.replace(',', '.');
   if (s === '' || !/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return NaN;
   return parseFloat(s);
 }
@@ -244,11 +253,11 @@ function pruefer() {
   const fehlt = [];
   return {
     fehlt,
-    ein(v, pfad, text) { const x = num(v); if (!ok(x)) fehlt.push({ pfad, text: text + ': Eingabe fehlt' }); return x; },
+    ein(v, pfad, text) { const x = num(v); if (!ok(x)) fehlt.push({ pfad, text: text + ': ' + (mehrdeutig(v) ? mehrdeutigText(v) : 'Eingabe fehlt') }); return x; },
     nw(n, pfad, text) {
       const x = n ? num(n.wert) : NaN;
       if (!n) { fehlt.push({ pfad, text: text + ': keine Zeile gewählt' }); return NaN; }
-      if (!ok(x)) fehlt.push({ pfad: pfad + '.wert', text: text + ': Normwert fehlt' });
+      if (!ok(x)) fehlt.push({ pfad: pfad + '.wert', text: text + ': ' + (mehrdeutig(n.wert) ? mehrdeutigText(n.wert) : 'Normwert fehlt') });
       if (!n.quelle || !String(n.quelle).trim()) fehlt.push({ pfad: pfad + '.quelle', text: text + ': Quelle fehlt' });
       if (!n.geprueft) fehlt.push({ pfad: pfad + '.geprueft', text: text + ': nicht als „geprüft“ markiert' });
       return x;
@@ -392,6 +401,7 @@ function rechneRaum(raum, P) {
   }
   p.bed(!(ok(Vsu) && Vsu < 0), 'raum.lu.Vsu', 'V̇_su darf nicht negativ sein');
   const Vex = din ? p.ein(lu.Vex, 'raum.lu.Vex', 'V̇_ex (0 eintragen, wenn keine Abluft)') : num(lu.Vex);
+  if (!din) p.bed(!mehrdeutig(lu.Vex), 'raum.lu.Vex', 'V̇_ex: ' + mehrdeutigText(lu.Vex));
   if (din && ok(Vex)) p.bed(Vex >= 0, 'raum.lu.Vex', 'V̇_ex darf nicht negativ sein');
   // Infiltration über n_50, e, ε (nicht im Verfahren DIN/TS: dort Leckage über die Hüllfläche)
   let n50 = NaN, eW = NaN, epsW = NaN, eRow = null, epsRow = null;
@@ -683,6 +693,16 @@ function ausweisRegel(E) {
 
 // Verbrauchskennwert: Heizanteil mit Klimafaktor bereinigt, Warmwasser unbereinigt, Mittel über die Perioden (je 12 Monate)
 // Bedarf (vereinfacht, Gradtagzahlverfahren): H = (Φ_HL,Geb − Σ Φ_RH) / (20 °C − θ_e); Q_h = H · G_t20/15 · 24 h / 1000
+// Plausibilität der Bezugsfläche (nur Warnung). Grenzen sind Annahmen der App, keine Normwerte:
+// unter 10 m² oder um mehr als den Faktor 2 neben der Summe der Raumflächen aus dem Tab „Räume“.
+const FLAECHE_MIN = 10, FLAECHE_FAKTOR = 2;
+function flaechenWarnung(A, raumflaeche) {
+  if (!ok(A) || A <= 0) return '';
+  const vgl = ok(raumflaeche) && raumflaeche > 0;
+  const daneben = vgl && (A < raumflaeche / FLAECHE_FAKTOR || A > raumflaeche * FLAECHE_FAKTOR);
+  if (A >= FLAECHE_MIN && !daneben) return '';
+  return `Bezugsfläche ${fmt(A, 2)} m² ist unplausibel${vgl ? ` – die Räume ergeben zusammen ${fmt(raumflaeche, 2)} m²` : ''}. Fläche und Kommastelle prüfen: Endenergie und Primärenergie werden durch diese Fläche geteilt.`;
+}
 function energieKennwerte(P, G) {
   const E = P.energie || leereEnergie(), NW = P.normwerte;
   const v = pruefer();
@@ -702,6 +722,7 @@ function energieKennwerte(P, G) {
     v.bed(nameOd(p.von, '') && nameOd(p.bis, ''), pf + '.von', `${t}: Abrechnungszeitraum fehlt`);
     if (ok(kwh) && ok(ww)) v.bed(ww <= kwh, pf + '.ww', `${t}: Warmwasser größer als Gesamtverbrauch`);
     const strom = num(p.strom);
+    v.bed(!mehrdeutig(p.strom), pf + '.strom', `${t}: Strom: ${mehrdeutigText(p.strom)}`);
     const heiz = kwh - ww, bereinigt = heiz * kf + ww;
     return { heiz, ww, kf, bereinigt, strom: ok(strom) ? strom : NaN };
   });
@@ -729,11 +750,11 @@ function energieKennwerte(P, G) {
   const qh = Qh / A, eEndB = qh * eg + qww;
   const bedarf = { vollstaendig: vollB, fehlt: b.fehlt, phiRH, H, Qh, qh, eEnd: vollB ? eEndB : NaN, ePrim: vollB ? eEndB * fp : NaN, klasse: vollB && E.art === 'wohn' ? energieKlasse(eEndB) : '' };
   const vg = E.vergleich && ok(num(E.vergleich.wert)) ? num(E.vergleich.wert) : NaN;
-  return { verbrauch, bedarf, A, fp, vergleich: vg };
+  return { verbrauch, bedarf, A, fp, vergleich: vg, flaecheWarnung: flaechenWarnung(A, G ? G.raumflaeche : NaN) };
 }
 
 if (typeof module !== 'undefined') module.exports = {
   ENERGIEKLASSEN, ENERGIEKLASSEN_QUELLE, energieKlasse, AUSWEIS_QUELLEN, ausweisRegel, FP_VORGABE, fpVorbelegen, BEDARF_VORSCHLAG, bedarfVorschlag, gradtagUebernehmen, leereEnergie, leerePeriode, energieKennwerte,
-  NORMSTAND, VERFAHREN, HINWEIS_2017, QUELLE_LAASCH, QUELLE_WBS, formeln, ANGRENZUNG, num, fmt, fmtV, ok, einheitenPruefung, einheitProdukt, EINH,
+  NORMSTAND, VERFAHREN, HINWEIS_2017, QUELLE_LAASCH, QUELLE_WBS, formeln, ANGRENZUNG, num, mehrdeutig, mehrdeutigText, flaechenWarnung, fmt, fmtV, ok, einheitenPruefung, einheitProdukt, EINH,
   leeresProjekt, leererRaum, leereFlaeche, leereTeilflaeche, neueId, raumHatEingaben, entwurfUebernehmen, neuerRaum, raumDuplizieren, raumLoeschen, rechneRaum, rechneGebaeude, bauteilAusWaermeschutz, leseBauteilDatei, FH21_BAUTEILE_KEY, rhModusVon
 };
