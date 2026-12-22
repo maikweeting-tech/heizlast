@@ -77,7 +77,7 @@ function nwStatus(n) {
 const badge = n => { const [c, t] = nwStatus(n); return `<span class="status ${c}">${t}</span>`; };
 const nwText = (n, d, einh) => (n && ok(num(n.wert)) ? `${W(num(n.wert), d)} ${einh}` : '–');
 function nwZeile(titel, sym, einh, b, pf, extraZelle = '', ik = '') {
-  return `<tr>${extraZelle}<td>${titel}${ik ? ' ' + info(ik) : ''}</td><td>${sym}</td><td>${inp(b + '.wert', pf + '.wert')}</td><td>${einh}</td>
+  return `<tr>${extraZelle}<td>${ik ? (titel.includes('<div') ? titel.replace('<div', () => ' ' + info(ik) + '<div') : titel + ' ' + info(ik)) : titel}</td><td>${sym}</td><td>${inp(b + '.wert', pf + '.wert')}</td><td>${einh}</td>
     <td>${inp(b + '.quelle', pf + '.quelle', 'q', 'placeholder="Norm, Tabelle, Seite"')}</td><td>${haken(b + '.geprueft', pf + '.geprueft')}</td>
     <td data-o="nws:${b}">${badge(hole(b))}</td></tr>`;
 }
@@ -439,7 +439,7 @@ function rEnergie() {
   const weg = id => `<button class="btn-icon no-print" data-a="nw-weg" data-art="traeger" data-id="${id}" title="Zeile löschen">×</button>`;
   const tr = N.traeger.map(t => {
     const b = `normwerte.traeger.#${t.id}`;
-    return nwZeile(`Energieträger ${info('traeger')} ${trName(t, b)}`, 'f<sub>p</sub>', '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`, 'fp');
+    return nwZeile(`Energieträger ${info('traeger')} ${trName(t, b)}`, `f<sub>p</sub> ${info('fp')}`, '–', b + '.fp', `nw.tr.${t.id}.fp`, `<td>${weg(t.id)}</td>`);
   }).join('');
   const datum = (b, pf) => `<input type="date" data-b="${b}" data-pf="${pf}" value="${esc(hole(b))}">`;
   const per = E.perioden.map((p, i) => {
@@ -483,14 +483,25 @@ function energieVerbrauchHtml(K) {
   const V = K.verbrauch, art = S.energie.art;
   if (!V.vollstaendig) return eFehl(V.fehlt, 'Verbrauchsausweis');
   return `${eWarnung(K)}<div class="ergebnis">${eKw('Endenergiekennwert e<sub>End</sub>', V.eEnd, 'eEnd')}${eKw('Primärenergiekennwert e<sub>P</sub>', V.ePrim, 'eP')}${ok(V.eStrom) ? eKw('Stromkennwert', V.eStrom, 'eStrom') : ''}${eKlasse(V.klasse)}</div>
-    <div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(V.eEnd, art, K.vergleich)}${eKlHinweis()}
+    ${art === 'wohn' ? `<div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(V.eEnd, art, K.vergleich)}${eKlHinweis()}` : energieAnteile(V.eEnd, verbrauchWW(K), K.vergleich)}
     <p class="hinweis klein">e<sub>End</sub> = Σ (Heizanteil · Klimafaktor + Warmwasser) / (${V.n} Jahre · ${W(K.A, 1)} m²); e<sub>P</sub> = e<sub>End</sub> · f<sub>p</sub> = ${W(V.eEnd, 1)} · ${W(K.fp, 2)}.</p>`;
 }
 function energieBedarfHtml(K) {
   const B = K.bedarf;
   if (!B.vollstaendig) return eFehl(B.fehlt, 'Bedarf');
   return `${eWarnung(K)}<div class="ergebnis"><div>H ${info('Hges')}<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub> ${info('Qh')}<b>${W(B.Qh, 0)} kWh/a</b></div>${eKw('Endenergie', B.eEnd, 'eEnd')}${eKw('Primärenergie', B.ePrim, 'eP')}${eKlasse(B.klasse)}</div>
-    <div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(B.eEnd, S.energie.art, K.vergleich)}${eKlHinweis()}`;
+    ${S.energie.art === 'wohn' ? `<div class="hinweis klein">Einordnung ${info('energieskala')}</div>${energieSkala(B.eEnd, 'wohn', K.vergleich)}${eKlHinweis()}` : energieAnteile(B.eEnd, num(S.energie.bedarf.qww.wert), K.vergleich)}`;
+}
+// Warmwasseranteil am Verbrauchskennwert in kWh/(m²·a), Mittel über die Jahre
+const verbrauchWW = K => K.verbrauch.perioden.reduce((a, p) => a + p.ww, 0) / (K.verbrauch.n * K.A);
+// Nichtwohngebäude: Zusammensetzung der Endenergie statt Ampelfarben (ohne Vergleichswert gibt es keine Bewertung)
+function energieAnteile(eEnd, ww, vergleich) {
+  const hz = eEnd - ww, max = Math.max(eEnd, ok(vergleich) ? vergleich : 0) * 1.08;
+  const pz = x => (x / max * 100).toFixed(2) + '%';
+  return `<div class="ea"><div class="ea-kopf"><b>Zusammensetzung der Endenergie ${info('energieskala')}</b><span>kWh/(m²·a)</span></div>
+    <div class="ea-bahn"><i class="hz" style="width:${pz(hz)}"></i><i class="ww" style="width:${pz(ww)}"></i>${ok(vergleich) ? `<u style="left:${pz(vergleich)}"></u>` : ''}</div>
+    <div class="ea-leg"><span><i class="hz"></i>Heizung <b>${W(hz, 1)}</b></span><span><i class="ww"></i>Warmwasser <b>${W(ww, 1)}</b></span>${ok(vergleich) ? `<span><u></u>Vergleichswert <b>${W(vergleich, 1)}</b></span>` : ''}</div>
+    ${ok(vergleich) ? '' : '<p class="hinweis klein">Ohne Vergleichswert für die Gebäudekategorie ist keine Bewertung in gut oder schlecht möglich.</p>'}</div>`;
 }
 // Kurzbeschreibung für den Ausdruck: Absätze (Leerzeile) und Zeilenumbrüche bleiben, **fett** wird fett
 function beschreibungHtml(t) {
@@ -521,13 +532,13 @@ function energieBlattHtml() {
     <p style="font-size:8pt">Keine Verbrauchsdaten eingetragen (z. B. Neubau ohne Abrechnungen) – nur der Bedarf wird ausgewiesen.</p>` : `<h3 class="rw-raum">Verbrauchskennwert</h3>
     <div class="block"><table><thead><tr><th>#</th><th>Abrechnungszeitraum</th><th class="z">Verbrauch Hzg. + WW in kWh</th><th class="z">davon WW in kWh</th><th class="z">Klimafaktor</th><th>Quelle Klimafaktor</th><th class="z">bereinigt in kWh</th></tr></thead><tbody>${per}</tbody></table></div>
     ${V.vollstaendig ? `<div class="ergebnis">${kw('Endenergie e<sub>End</sub>', V.eEnd)}${kw('Primärenergie e<sub>P</sub>', V.ePrim)}${ok(V.eStrom) ? kw('Strom', V.eStrom) : ''}${V.klasse ? `<div>Effizienzklasse<b>${esc(V.klasse)}</b></div>` : ''}</div>
-      ${energieSkala(V.eEnd, E.art, K.vergleich)}
+      ${E.art === 'wohn' ? energieSkala(V.eEnd, E.art, K.vergleich) : energieAnteile(V.eEnd, verbrauchWW(K), K.vergleich)}
       <p style="font-size:7.8pt">e<sub>End</sub> = Σ (Heizanteil · Klimafaktor + Warmwasser) / (${V.n} Jahre · ${W(K.A, 2)} m²) = ${W(V.eEnd, 1)} kWh/(m²·a); e<sub>P</sub> = e<sub>End</sub> · f<sub>p</sub> = ${W(V.eEnd, 1)} · ${W(K.fp, 2)} = ${W(V.ePrim, 1)} kWh/(m²·a).${ok(K.vergleich) ? ` Vergleichswert ${W(K.vergleich, 0)} kWh/(m²·a) (${esc(E.vergleich.quelle || '–')}).` : ''}</p>` : fehl(V.fehlt, 'Verbrauchskennwert')}`;
   const bedarf = `<h3 class="rw-raum">Bedarf – vereinfacht aus der Heizlast (Lernwert, kein Bedarfsausweis nach DIN V 18599)</h3>
     <div class="block"><table><thead><tr><th>Eingabe</th><th class="z">Wert</th><th>Einheit</th><th>Quelle</th><th>Status</th></tr></thead><tbody>
       ${nwZ('Gradtagzahl G<sub>t20/15</sub>', E.bedarf.gt, 0, 'Kd/a')}${nwZ('Anlagenaufwandszahl e<sub>g</sub>', E.bedarf.eg, 2, '–')}${nwZ('Warmwasserbedarf q<sub>w</sub>', E.bedarf.qww, 1, 'kWh/(m²·a)')}</tbody></table></div>
     ${B.vollstaendig ? `<div class="ergebnis"><div>H<b>${W(B.H, 0)} W/K</b></div><div>Q<sub>h</sub><b>${W(B.Qh, 0)} kWh/a</b></div>${kw('Endenergie', B.eEnd)}${kw('Primärenergie', B.ePrim)}${B.klasse ? `<div>Effizienzklasse<b>${esc(B.klasse)}</b></div>` : ''}</div>
-      ${energieSkala(B.eEnd, E.art, K.vergleich)}
+      ${E.art === 'wohn' ? energieSkala(B.eEnd, E.art, K.vergleich) : energieAnteile(B.eEnd, num(E.bedarf.qww.wert), K.vergleich)}
       <p style="font-size:7.8pt">H = (Φ<sub>HL,Geb</sub> − Σ Φ<sub>RH</sub>) / (20 °C − θ<sub>e</sub>) = (${W(G.geb.phiHL, 0)} − ${W(B.phiRH, 0)}) W / ${W(20 - energieG().te, 1)} K = ${W(B.H, 0)} W/K; Q<sub>h</sub> = H · G<sub>t</sub> · 24 h / 1000 = ${W(B.Qh, 0)} kWh/a; Endenergie = Q<sub>h</sub> / A · e<sub>g</sub> + q<sub>w</sub> = ${W(B.qh, 1)} · ${W(num(E.bedarf.eg.wert), 2)} + ${W(num(E.bedarf.qww.wert), 1)} = ${W(B.eEnd, 1)} kWh/(m²·a). Ohne solare und innere Gewinne.</p>` : fehl(B.fehlt, 'Bedarf')}`;
   const kl = E.art === 'wohn' ? `<p style="font-size:7.8pt">Effizienzklassen: ${esc(ENERGIEKLASSEN_QUELLE.text)}${ENERGIEKLASSEN_QUELLE.geprueft ? '' : ' – noch gegen den Gesetzestext zu prüfen'}.</p>` : '';
   return `<h2><span class="nr">6</span>Energiekennwerte (Lern- und Vorplanungswerkzeug, kein Energieausweis)</h2>

@@ -11,7 +11,9 @@ let wsHtml = ws('index.html')
   .replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\s*/g, '')
   .replace('<link rel="stylesheet" href="app.css">', () => `<style>\n${ws('app.css')}\n` +
     // Farben an die Heizlast-App angleichen (nur hell)
-    `@media not all and (prefers-color-scheme: dark) { :root { --rost: #C0392B; --rost-hell: #f9e3e0; --akzent: #C0392B; --bg: #eef0f2; } }\n</style>`)
+    `@media not all and (prefers-color-scheme: dark) { :root { --rost: #1f4e6b; --rost-hell: #e6edf1; --akzent: #1f4e6b; --bg: #f3f5f6; --flaeche2: #f3f5f6; --linie: #d3d9de; } }\n` +
+    `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --rost: #8fc1de; --rost-hell: #243040; --akzent: #2f7199; } }\n` +
+    `:root { --radius: 4px; --schatten: none; } .btn, input, select, textarea { border-radius: 3px !important; }\n</style>`)
   .replace('<script src="data.js"></script>', () => `<script>\n${ws('data.js')}\n</script>`)
   .replace('<script src="calc.js"></script>', () => `<script>\n${ws('calc.js')}\n</script>`)
   .replace('<script src="begriffe.js"></script>', () => `<script>\n${ws('begriffe.js')}\n</script>`)
